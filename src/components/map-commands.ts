@@ -64,6 +64,12 @@ export const MAP_COMMANDS: MapCommand[] = [
     aliases: "open upload disk",
     run: () => pickMapFile()
   },
+  {
+    id: "exportVanillaMap",
+    name: "Export Azgaar Copy (.map)",
+    aliases: "vanilla without fork data",
+    run: () => Services.Save.exportNative()
+  },
   { id: "quickLoad", name: "Quick Load Map", aliases: "browser storage restore", run: () => Services.Load.quickLoad() },
   {
     id: "saveToStorage",

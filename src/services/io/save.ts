@@ -1,6 +1,7 @@
 import { restoreCoastalVectors } from "@/renderers/coastal-raster";
-import { serializeForkData } from "./fork-data";
+import { appendExtension, createProject, nativeSettlements } from "./fork-data";
 import { serializeReliefData } from "./relief-data";
+import { getWorldId } from "./world-id";
 // Save the whole .map project to storage, machine or cloud
 
 import { closeDialogs } from "@/components/dialog/dialog-helpers";
@@ -12,20 +13,24 @@ import { Services } from "@/services";
 import { getUsedFonts } from "@/services/fonts";
 import { savedMessage } from "@/services/platform";
 import { MAP_VERSION, VERSION } from "@/services/versioning";
-import { ensureEl, getFileName, link, parseError, rn } from "@/utils";
+import { ensureEl, escapeHtml, getFileName, link, parseError, rn } from "@/utils";
 
-type Writer = (mapData: string, filename: string) => void | Promise<void>;
+type ProjectData = string | Blob;
+type Writer = (mapData: ProjectData, filename: string) => void | Promise<void>;
+type Format = "project" | "native";
 
 const toStorage = (): Promise<void> => save(mapData => writeToStorage(mapData, true));
 const toMachine = (): Promise<void> => save(writeToMachine);
 const toDropbox = (): Promise<void> => save(writeToDropbox);
+const exportNative = (): Promise<void> => save(writeToMachine, "native");
 
-async function save(write: Writer): Promise<void> {
+async function save(write: Writer, format: Format = "project"): Promise<void> {
   if (customization) return tip("Map cannot be saved in EDIT mode, please complete the edit and retry", false, "error");
   closeDialogs("#alert");
-
+  const filename = format === "native" ? `${getFileName("Vanilla")}.map` : `${getFileName()}.map`;
   try {
-    await write(prepareMapData(), `${getFileName()}.map`);
+    const data = format === "native" ? prepareNativeMap() : await prepareMapData();
+    await write(data, filename);
   } catch (error) {
     ERROR && console.error(error);
     alertMessage.innerHTML = /* html */ `An error occurred while saving the map. If the issue persists, please copy the message below and report it on ${link(
@@ -40,7 +45,7 @@ async function save(write: Writer): Promise<void> {
       buttons: {
         Retry: function (this: HTMLElement) {
           $(this).dialog("close");
-          save(write);
+          void save(write, format);
         },
         Close: function (this: HTMLElement) {
           $(this).dialog("close");
@@ -52,6 +57,12 @@ async function save(write: Writer): Promise<void> {
 }
 
 function prepareMapData(): string {
+  getWorldId();
+  const project = createProject(pack, VERSION, Layers.state.order.indexOf("customPoints"));
+  return appendExtension(prepareNativeMap(), project);
+}
+
+function prepareNativeMap(): string {
   const date = new Date();
   const dateString = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
   const license = "File can be loaded in azgaar.github.io/Fantasy-Map-Generator";
@@ -74,12 +85,17 @@ function prepareMapData(): string {
       Notes.list().map(entry => entry.note)
     )
   );
-  const layers = JSON.stringify(Layers.state);
+  const state = Layers.state;
+  const layers = JSON.stringify({
+    order: state.order.filter(id => id !== "customPoints"),
+    active: state.active.filter(id => id !== "customPoints")
+  });
   const graphOverride = JSON.stringify(GraphOverride.state);
 
   // save svg
   const cloneEl = ensureEl("map").cloneNode(true) as SVGSVGElement;
   restoreCoastalVectors(cloneEl);
+  cloneEl.querySelector("#customPoints")?.remove();
 
   // reset transform values to default
   cloneEl.setAttribute("width", String(options.map.graph.width));
@@ -107,7 +123,7 @@ function prepareMapData(): string {
   const biomes = JSON.stringify(pack.biomes);
   const cultures = JSON.stringify(pack.cultures);
   const states = JSON.stringify(pack.states);
-  const burgs = JSON.stringify(pack.burgs);
+  const burgs = nativeSettlements(pack.burgs);
   const religions = JSON.stringify(pack.religions);
   const provinces = JSON.stringify(pack.provinces);
   const rivers = JSON.stringify(pack.rivers);
@@ -196,22 +212,28 @@ function prepareMapData(): string {
     relief,
     layers,
     graphOverride,
-    journeys,
-    serializeForkData(pack, VERSION)
+    journeys
   ].join("\r\n");
   return mapData;
 }
 
 // save map file to indexedDB
-async function writeToStorage(mapData: string, showTip = false): Promise<void> {
-  const blob = new Blob([mapData], { type: "text/plain" });
+async function writeToStorage(mapData: ProjectData, showTip = false): Promise<void> {
+  const blob = typeof mapData === "string" ? new Blob([mapData], { type: "text/plain" }) : mapData;
+  const previous = await ldb.get("lastMap");
+  if (previous) await ldb.set("previousMap", previous);
   await ldb.set("lastMap", blob);
   showTip && tip("Map is saved to the browser storage", false, "success");
 }
 
 // download map file
-function writeToMachine(mapData: string, filename: string): void {
-  const blob = new Blob([mapData], { type: "text/plain" });
+async function writeToMachine(mapData: ProjectData, filename: string): Promise<void> {
+  const blob = typeof mapData === "string" ? new Blob([mapData], { type: "text/plain" }) : mapData;
+  if (window.electron?.saveProjectCopy) {
+    const saved = await window.electron.saveProjectCopy(filename, new Uint8Array(await blob.arrayBuffer()));
+    if (saved) tip(`Saved ${escapeHtml(saved)}`, true, "success", 5000);
+    return;
+  }
   const URL = window.URL.createObjectURL(blob);
 
   const link = document.createElement("a");
@@ -223,9 +245,9 @@ function writeToMachine(mapData: string, filename: string): void {
   setTimeout(() => window.URL.revokeObjectURL(URL), 5000);
 }
 
-async function writeToDropbox(mapData: string, filename: string): Promise<void> {
+async function writeToDropbox(mapData: ProjectData, filename: string): Promise<void> {
   await Services.Cloud.save(filename, mapData);
   tip("Map is saved to your Dropbox", true, "success", 8000);
 }
 
-export const Save = { toStorage, toMachine, toDropbox, prepareMapData, writeToStorage };
+export const Save = { exportNative, toStorage, toMachine, toDropbox, prepareMapData, writeToStorage };

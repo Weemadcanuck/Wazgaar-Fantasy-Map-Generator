@@ -609,8 +609,12 @@
           </button>
         </div>
         <p>
-          Maps are saved in <i>.map</i> format, that can be loaded back via the <i>Load</i> in menu. There is no way to
-          restore the progress if file is lost. Please keep old save files on your machine or cloud storage as backups.
+          Save a <b>.map</b> project to keep custom layers, Archive links and original notes. Open it in this edition or Archival.
+        </p>
+        <hr />
+        <button id="exportVanillaMap" onclick="window.Services.Save.exportNative()">Export Azgaar copy (.map)</button>
+        <p>
+          This separate copy omits fork data. Use it when sharing with the original Fantasy Map Generator.
         </p>
       </div>
       <div id="loadMapData" style="display: none" class="dialog">
@@ -625,7 +629,8 @@
           >
             URL
           </button>
-          <button onclick="window.Services.Load.quickLoad()" data-tip="Load map from browser storage (if saved before)">storage</button>
+          <button onclick="window.Services.Load.quickLoad()" data-tip="Load the most recent browser save">storage</button>
+          <button onclick="window.Services.Load.quickLoad(true)" data-tip="Recover the previous browser save">previous save</button>
         </div>
         <p>Click on <i>storage</i> to open the last saved map.</p>
         <div id="loadFromDropbox">

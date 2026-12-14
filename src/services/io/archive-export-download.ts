@@ -20,11 +20,11 @@ import {
   loadArchiveSimulationOptions,
   saveArchiveSimulationOptions
 } from "./archive-export-profile";
+import { getWorldId, rememberWorldId } from "./world-id";
 
 const getMapId = () => mapHistory.at(-1)?.created ?? 0;
 
 const JSZIP_SOURCE = "libs/jszip.min.js";
-const WORLD_ID_PREFIX = "archive-export-world-id";
 const PROFILE_DIALOG_ID = "archiveExportProfile";
 const DIAGNOSTICS_DIALOG_ID = "archiveExportDiagnostics";
 
@@ -46,30 +46,6 @@ const loadJsZip = (): Promise<void> => {
     if (jsZipLoading === pending) jsZipLoading = undefined;
   });
   return pending;
-};
-
-const getSuggestedWorldId = () => {
-  const name = globalThis.options.map.lore.name
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 80);
-  return `${name || "world"}-${getMapId()}`;
-};
-
-const getWorldId = (): string => {
-  const storageKey = `${WORLD_ID_PREFIX}:${getMapId()}`;
-  const worldId = pack.archiveWorldId || localStorage.getItem(storageKey) || getSuggestedWorldId();
-  pack.archiveWorldId = worldId;
-  localStorage.setItem(storageKey, worldId);
-  return worldId;
-};
-
-const rememberWorldId = (worldId: string): void => {
-  pack.archiveWorldId = worldId;
-  localStorage.setItem(`${WORLD_ID_PREFIX}:${getMapId()}`, worldId);
 };
 
 export const getCurrentArchiveSnapshot = (): ArchiveWorldSnapshot => ({

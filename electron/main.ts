@@ -5,9 +5,10 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { MenuItemConstructorOptions } from "electron";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, screen, shell } from "electron";
-import { DESKTOP_QUIT_CHANNEL } from "../src/types/desktop-ipc";
+import { DESKTOP_QUIT_CHANNEL, SAVE_PROJECT_CHANNEL } from "../src/types/desktop-ipc";
 import { ARCHIVAL_APP_HOST, ARCHIVAL_USER_DATA_DIRECTORY, RENDERER_CACHE_CONTROL } from "./app-identity";
 import { registerArchiveExportHandlers } from "./archive-export-ipc";
+import { saveProjectCopy } from "./project-writer";
 
 // Avoid focus-dependent fullscreen artifacts on Windows while retaining GPU rendering.
 if (process.platform === "win32") app.commandLine.appendSwitch("disable-direct-composition");
@@ -264,6 +265,28 @@ function confirmOnClose(window: BrowserWindow): void {
 }
 
 function registerDesktopHandlers(): void {
+  ipcMain.handle(SAVE_PROJECT_CHANNEL, async (event, filename: string, bytes: Uint8Array) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (
+      !window ||
+      event.senderFrame !== event.sender.mainFrame ||
+      !(bytes instanceof Uint8Array) ||
+      typeof filename !== "string"
+    )
+      throw new Error("Invalid save request");
+    const extension = path.extname(filename).slice(1);
+    if (!["wmap", "map"].includes(extension)) throw new Error("Invalid save extension");
+    const selection = await dialog.showSaveDialog(window, {
+      title: "Save a new copy",
+      defaultPath: path.join(app.getPath("downloads"), filename.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")),
+      filters: [{ name: extension === "wmap" ? "Archival project" : "Map", extensions: [extension] }]
+    });
+    if (selection.canceled || !selection.filePath) return null;
+    if (path.extname(selection.filePath).toLowerCase() !== `.${extension}`)
+      throw new Error(`Save this file with the .${extension} extension`);
+    return saveProjectCopy(selection.filePath, bytes);
+  });
+
   ipcMain.on(DESKTOP_QUIT_CHANNEL, event => BrowserWindow.fromWebContents(event.sender)?.close());
 }
 

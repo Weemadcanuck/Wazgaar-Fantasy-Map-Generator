@@ -1,6 +1,8 @@
 import type { ArchiveDirectoryRequest, ArchiveDirectoryResult } from "@/types/archive-export-ipc";
+import type { SaveProjectCopy } from "@/types/desktop-ipc";
 export type ElectronBridge = {
   isElectron: true;
+  saveProjectCopy?: SaveProjectCopy;
   requestQuit: () => void;
   archiveExport: { writeDirectory: (request: ArchiveDirectoryRequest) => Promise<ArchiveDirectoryResult> };
   platform: string;

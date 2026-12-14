@@ -1,9 +1,10 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { ARCHIVE_EXPORT_DIRECTORY_CHANNEL, type ArchiveDirectoryRequest } from "../src/types/archive-export-ipc";
-import { DESKTOP_QUIT_CHANNEL } from "../src/types/desktop-ipc";
+import { DESKTOP_QUIT_CHANNEL, SAVE_PROJECT_CHANNEL } from "../src/types/desktop-ipc";
 
 contextBridge.exposeInMainWorld("electron", {
   isElectron: true,
+  saveProjectCopy: (filename: string, bytes: Uint8Array) => ipcRenderer.invoke(SAVE_PROJECT_CHANNEL, filename, bytes),
   platform: process.platform,
   versions: {
     electron: process.versions.electron,

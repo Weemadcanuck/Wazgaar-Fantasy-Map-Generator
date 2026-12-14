@@ -26,14 +26,15 @@ import {
   VERSION
 } from "@/services/versioning";
 import { ensureEl, escapeHtml, last, link, parseError, rn, safeParseJSON } from "@/utils";
-import { readForkData } from "./fork-data";
+import { readForkData, restoreProject } from "./fork-data";
+import { decodeProject } from "./project-file";
 import { restoreReliefData } from "./relief-data";
 
-async function quickLoad(): Promise<void> {
-  const blob = await ldb.get("lastMap");
+async function quickLoad(previous = false): Promise<void> {
+  const blob = await ldb.get(previous ? "previousMap" : "lastMap");
   if (blob) loadMapPrompt(blob);
   else {
-    tip("No map stored. Save map to browser storage first", true, "error", 2000);
+    tip("No saved map in this slot", true, "error", 2000);
     ERROR && console.error("No map stored");
   }
 }
@@ -144,126 +145,48 @@ function showUploadErrorMessage(error: string, maplink: string, random?: boolean
 
 let uploadTimeStart = 0;
 
-function uploadMap(file: Blob, callback?: () => void): void {
+async function uploadMap(file: Blob, callback?: () => void): Promise<void> {
   uploadTimeStart = performance.now();
-
-  const fileReader = new FileReader();
-  fileReader.onloadend = async fileLoadedEvent => {
-    if (callback) callback();
-    ensureEl("coas").innerHTML = ""; // remove auto-generated emblems
-
-    const result = fileLoadedEvent.target!.result as ArrayBuffer;
-    const { mapData, mapVersion } = await parseLoadedResult(result);
-
-    const isInvalid = !mapData || !isValidVersion(mapVersion!) || mapData.length < 10 || !mapData[5];
-    if (isInvalid) return showUploadMessage("invalid", mapData, mapVersion);
-
-    let schemaVersion: string;
-    try {
-      schemaVersion = readForkData(mapData, mapVersion!).migrationVersion;
-    } catch {
-      return showUploadMessage("invalid", mapData, mapVersion);
-    }
-    const isUpdated = compareVersions(schemaVersion, MAP_VERSION).isEqual;
-    if (isUpdated) return showUploadMessage("updated", mapData, mapVersion);
-
-    const isAncient = compareVersions(mapVersion!, "0.70.0").isOlder;
-    if (isAncient) return showUploadMessage("ancient", mapData, mapVersion);
-
-    const isNewer = compareVersions(schemaVersion, MAP_VERSION).isNewer;
-    if (isNewer) return showUploadMessage("newer", mapData, mapVersion);
-
-    const isOutdated = compareVersions(schemaVersion, MAP_VERSION).isOlder;
-    if (isOutdated) return showUploadMessage("outdated", mapData, mapVersion);
-  };
-
-  fileReader.readAsArrayBuffer(file);
-}
-
-async function uncompress(compressedData: ArrayBuffer): Promise<Uint8Array | null> {
   try {
-    const uncompressedStream = new Blob([compressedData]).stream().pipeThrough(new DecompressionStream("gzip"));
-
-    let uncompressedData: number[] = [];
-    for await (const chunk of uncompressedStream) {
-      uncompressedData = uncompressedData.concat(Array.from(chunk));
-    }
-
-    return new Uint8Array(uncompressedData);
+    const { rows, project } = await decodeProject(await file.arrayBuffer());
+    const mapVersion = parseMapVersion(rows[0].split("|")[0]);
+    if (!isValidVersion(mapVersion) || rows.length < 10) throw new Error("Invalid map file");
+    if (compareVersions(mapVersion, "0.70.0").isOlder)
+      throw new Error(`This map (${mapVersion}) needs an older version of Azgaar.`);
+    const legacyFork = /^1\.153\.\d+$/.test(mapVersion) && !rows[1].trimStart().startsWith("{");
+    if (!legacyFork && compareVersions(mapVersion, MAP_VERSION).isNewer)
+      throw new Error(
+        `This map uses ${mapVersion}. This build supports maps through ${MAP_VERSION}. Open it with a compatible version.`
+      );
+    if (!rows[5]?.includes("<svg") || !rows[1]) throw new Error("Missing map settings or SVG");
+    if (/^1\.153\./.test(mapVersion) && rows.slice(54).some(Boolean))
+      throw new Error("Unexpected extra map data. Use a compatible version to preserve it.");
+    const fork = readForkData(rows, mapVersion, project);
+    if (project) restoreProject(rows, project);
+    ensureEl("coas").innerHTML = "";
+    await parseLoadedData(rows, fork);
   } catch (error) {
-    ERROR && console.error(error);
-    return null;
-  }
-}
-
-async function parseLoadedResult(
-  result: ArrayBuffer | Uint8Array
-): Promise<{ mapData: string[] | null; mapVersion: string | null }> {
-  try {
-    const resultAsString = new TextDecoder().decode(result);
-
-    // data can be in FMG internal format or base64 encoded
-    const isDelimited = resultAsString.substring(0, 10).includes("|");
-    let content = isDelimited ? resultAsString : decodeURIComponent(atob(resultAsString));
-
-    // fix if svg part has CRLF line endings instead of LF
-    const svgMatch = content.match(/<svg[^>]*id="map"[\s\S]*?<\/svg>/);
-    const svgContent = svgMatch![0];
-    const hasCrlfEndings = svgContent.includes("\r\n");
-    if (hasCrlfEndings) {
-      const correctedSvgContent = svgContent.replace(/\r\n/g, "\n");
-      content = content.replace(svgContent, correctedSvgContent);
-    }
-
-    const mapData = content.split("\r\n"); // split by CRLF
-    const mapVersion = parseMapVersion(mapData[0].split("|")[0] || mapData[0] || "");
-
-    return { mapData, mapVersion };
-  } catch (error) {
-    const uncompressedData = await uncompress(result as ArrayBuffer); // file can be gzip compressed
-    if (uncompressedData) return parseLoadedResult(uncompressedData);
-
-    ERROR && console.error(error);
-    return { mapData: null, mapVersion: null };
-  }
-}
-
-function showUploadMessage(type: string, mapData: string[] | null, mapVersion: string | null): void {
-  let message = "";
-  let title = "";
-
-  if (type === "invalid") {
-    message = "The file does not look like a valid save file.<br>Please check the data format";
-    title = "Invalid file";
-  } else if (type === "updated") {
-    parseLoadedData(mapData!, mapVersion);
-    return;
-  } else if (type === "ancient") {
-    const archive = link("https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Changelog", "archived version");
-    message = `The map version you are trying to load (${mapVersion}) is too old and cannot be updated to the current version.<br>Please keep using an ${archive}`;
-    title = "Ancient file";
-  } else if (type === "newer") {
-    message = `The map version you are trying to load (${mapVersion}) is newer than the current version.<br>Please load the file in the appropriate version`;
-    title = "Newer file";
-  } else if (type === "outdated") {
-    INFO && console.info(`Loading map. Auto-updating from ${mapVersion} to ${VERSION}`);
-    parseLoadedData(mapData!, mapVersion);
-    return;
-  }
-
-  alertMessage.innerHTML = message;
-  $("#alert").dialog({
-    title,
-    buttons: {
-      "Clear cache": () => clearCache(),
-      OK: function (this: HTMLElement) {
-        $(this).dialog("close");
+    alertMessage.textContent = error instanceof Error ? error.message : "Unable to read this project";
+    $("#alert").dialog({
+      title: "Cannot open map",
+      width: "32em",
+      buttons: {
+        "Select file": function (this: HTMLElement) {
+          $(this).dialog("close");
+          pickMapFile();
+        },
+        Close: function (this: HTMLElement) {
+          $(this).dialog("close");
+        }
       }
-    }
-  });
+    });
+  } finally {
+    callback?.();
+  }
 }
 
-async function parseLoadedData(data: string[], mapVersion: string | null): Promise<void> {
+async function parseLoadedData(data: string[], fork: ReturnType<typeof readForkData>): Promise<void> {
+  const mapVersion = fork.migrationVersion;
   let isLogGroupOpen = false;
 
   try {
@@ -273,8 +196,6 @@ async function parseLoadedData(data: string[], mapVersion: string | null): Promi
     customization = 0;
     if (ensureEl("customizationMenu").offsetParent) ensureEl("styleTab").click();
 
-    const fork = readForkData(data, mapVersion!);
-    mapVersion = fork.migrationVersion;
     migrateLegacySettings(mapVersion, data);
     const settings = data[1] ? safeParseJSON(data[1]) : null;
     if (!settings) throw new Error("Map settings are missing or malformed");
