@@ -1,6 +1,6 @@
 # Azgaar Obsidian Fork 1.162.0
 
-[Open the web app](https://weemadcanuck.github.io/Wazgaar-Fantasy-Map-Generator/) · [What changed](docs/updates/obsidian-1.162.0.md) · [File formats](docs/architecture/project-files.md) · [Windows downloads](https://github.com/Weemadcanuck/Wazgaar-Fantasy-Map-Generator/releases)
+[What changed](docs/updates/obsidian-1.162.0.md) · [File formats](docs/architecture/project-files.md) · [Windows downloads](https://github.com/Weemadcanuck/Wazgaar-Fantasy-Map-Generator/releases)
 
 This branch brings Obsidian reference exports, custom point layers and large-map rendering improvements to the 1.162.0 map engine. Use **Save** for the editable Obsidian map. **Export Azgaar copy** makes a separate file for the original generator. Keep your older maps until you have checked the new copies.
 
