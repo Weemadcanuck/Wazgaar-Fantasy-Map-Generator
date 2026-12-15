@@ -1,8 +1,10 @@
+import { mapHistory } from "@/model/map-history";
+
 const getMapId = () => mapHistory.at(-1)?.created ?? 0;
 const WORLD_ID_PREFIX = "archive-export-world-id";
 
 const getSuggestedWorldId = () => {
-  const name = globalThis.options.map.lore.name
+  const name = options.map.lore.name
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()

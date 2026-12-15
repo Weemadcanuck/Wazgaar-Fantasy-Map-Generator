@@ -1,39 +1,6 @@
-# Obsidian Fork 1.154.9 - 2026-10-04
-
-- Repair legacy ocean patterns and improve assignment brush tracking.
-- Fix zoomed-out filtered image exports and SVG compatibility with external editors.
-- Restore citadel controls and offer market removal from the settlement editor.
-- Allow merged polities to become provinces.
-- Update Electron and upstream dependency/Nix maintenance.
-- Approved as the fork's main release after user testing, with faster performance reported.
-
-[Release notes and regression checklist](../updates/obsidian-1.154.9.md).
-
----
-
-# Obsidian Fork 1.154.8 - 2026-09-18
-
-- Group map and Obsidian exports under Tools > Export; remove the bottom Export button.
-- Shorten Original notes backup to Notes backup and clarify its tooltip.
-- Update the guided tour for the moved export button.
-
-[Release notes](../updates/obsidian-1.154.8.md).
-
----
-
-# Obsidian Fork 1.154.6 - 2026-09-18
-
-- Restore Polities and Settlements across menus, search, editors and tooltips.
-- Fix focus-dependent fullscreen rendering artifacts on Windows while retaining GPU acceleration.
-- Establish the tested Obsidian baseline before deeper Archive integration.
-
-[Full fork changes and reasoning](../updates/obsidian-1.154.6.md).
-
----
-
 _The current stable version is available [here](https://azgaar.github.io/Fantasy-Map-Generator)._
 
-Notable user-facing changes to the project should be documented in this file. The purpose of a changelog entry is to document the noteworthy difference and communicate it clearly to end users.
+Notable user-facing changes to the project should be documented in this file. The purpose of a changelog entry is to document only the noteworthy difference and communicate it clearly to end users. Keep the updates very short (oneliners) and simple.
 
 Compatible `.gz` and `.map` files from `v0.70.0` onward are checked and auto-updated when loaded. Maps older than `v0.70.0` are considered ancient and require the matching old Generator version. To use an old version click on a link to download an archive. Unzip all files and [run the Tool locally](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Run-FMG-locally).
 
@@ -45,11 +12,162 @@ Check out [Dev board](https://github.com/users/Azgaar/projects/3/views/1?sumFiel
 
 Current version of the Fantasy Map Generator is the latest `master` branch. You can download it here: https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/heads/master.zip. Also see [the wiki](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Q&A#can-i-use-the-generator-offline).
 
+**[1.162.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.162.0) - 2026-12-12**:
+
+- Tooltips redesign
+- State Editor
+- Chronicle: events can be set ongoing or ended by hand
+- Color picker: multi-color hatchings
+- Zones Editor: mark a zone as impassable so routes go around it
+- Grid: tile numbers for hex and square grids
+- Startup message improvement and UI tour rework
+
+**[1.161.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.161.0) - 2026-12-03**:
+
+- Heightmap Editor: Move tool
+- Transform Tool: ability to change map size
+- River generator: depression fill performance improvement
+- Generator: faster routes, icebergs and culture placement on big maps
+- Burgs: towns keep their distance from each other, not only from capitals
+- Precipitation: no wet stripe along the map edge
+- Routes: roads prefer lowlands to low hills; fewer split routes
+- Religions: every cult and organized religion spreads beyond its center
+- Cultures: rare cultures stay rare when many are generated; kept cultures keep their origins on regeneration
+- Rebels: rise anywhere along the border, not at its north-western end
+- Generator: much faster lake placement on big maps
+- Coastline: correct distance to the coast for all land cells
+- Precipitation: the wettest cells no longer turn dry at high precipitation
+- Routes: named after burgs along the way, not only at the ends
+- Population: regeneration sizes burgs the same way as a new map
+- Generator: faster rivers, lakes and provinces on big maps; faster adding and moving of burgs
+- Burgs: an icebound island gets a port if it would have none
+- Markers: the same seed gives the same markers within a session
+- States: recalculation keeps the provinces of locked states; regenerated capitals stay apart
+- Provinces: ratio 0 makes no provinces
+- Religions: organized religions grow from the folk religion of kin cultures
+- Cultures: an added culture does not repeat one already on the map
+- Cultures: culture names generation fix
+- Burgs: towns settle along rivers and coasts
+
+**[1.160.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.160.0) - 2026-11-30**:
+
+- Names: built of meaning, such as Blackwater or Raven's Rest
+- Names: 37 new namesbases with cultures of their own
+- Namesbases Overview: all namesbases and cultures that use them
+- Editors: see what a name means and how other namesbases render it
+- Namesbase Editor: edit names, lexicon, patterns and sound rules, with live examples
+- Namesbase Editor: JSON download and upload; older TXT still loads
+
+**[1.159.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.159.0) - 2026-11-23**:
+
+- Battle Simulator: animated battles on the map's ground, fought by battalions led by generals
+- Battle Simulator: tactics, field works, sieges, landings, weather, day and night
+- Battle Simulator: orders to battalions or a whole side, before and during the battle
+- Battle Simulator: export a battle as GIF, animated SVG or battle report
+- Chronicle: the map's history of wars, battles, alliances and vassalages, replaces Relations history
+- Chronicle: rewatch battles
+- Military units: attack, defense, speed, range and morale parameters
+- Military units editor: sortable table with optional columns
+- Goods Editor: deposit distribution function UX improvement
+- Goods Editor: control deposit by min/max population
+- Goods Editor: control deposit clustering
+
+**[1.158.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.158.0) - 2026-11-12**:
+
+- Autosafe slots
+- Style: zoom size option for labels, markers and burg icons
+- Economy: tariffs and embargoes follow the burg's state
+- Economy: optional deposit yield multiplier
+- Economy: download the economy overview as CSV
+- Military: recalculate forces of a single state
+- Military: unit changes update troops without regenerating regiments
+- Limitation Picker: sort items alphabetically
+
+**[1.157.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.157.0) - 2026-11-09**:
+
+- Development: technology level of every cell
+- Zones and markers driven by the economy
+- Economy: prices follow demand and supply
+- Economy: most developed burgs trade first
+- Economy: prosperity of burgs, provinces and states
+- Economy: state budgets, corruption and stability
+- Economy: state and province overview
+- Economy: army strength depends on upkeep
+- Goods: your goods carry over to new maps
+- Trade: traffic sublayer
+- Military: regiments moved to frontlines
+- Rivers: tributaries bend gently into the downstream flow
+- River style groups: regular, frozen, dry, lava and custom
+- Emblems: Armoria pictures in older maps become COAs where possible
+- The tour button on the map is removed: start the tour from the update window or the About tab
+- Update window: the latest releases info; F1 opens it again
+- Image Converter: fit, zoom and move the image before converting it
+- Measurers, regiment controls and editing handles keep their size on zoom
+- Heightmap: contours are spaced in round height units
+- Heightmap: elevation labels
+- Trade animation follows edited and custom routes
+- Hovering a cut value shows its text in the tooltip
+- Editors: cut too long column names
+- Options: the interface size slider no longer jumps while dragged
+- Military units: the limit picker stays on screen with long lists
+
 # Releases
 
-**[1.153.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.153.0) - 2026-09-16**:
+**[1.156.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.156.0) - 2026-10-25**:
 
-[Release walkthrough and screenshots](https://github.com/Azgaar/Fantasy-Map-Generator/blob/master/docs/updates/v1.153.0/v1.153.0%20-%20Omnibar.md).
+- Migration: folders are reworked
+- Migration: libraries are loaded from NPM
+- Migration: jQuery is no longer used
+- Loading draws the map from its data; the stored SVG is read only to update older maps
+- Legend boxes are saved as map data
+
+**[1.155.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.155.0) - 2026-10-23**:
+
+- Interface translation: 29 languages besides English
+- The Google Translate widget removed
+- Map context menu
+- Options: Advanced options dialog
+- Advanced options: configurable map lattice
+- Trade tariffs and embargoes
+- View-only mode for saved maps
+- Free-text tags for states and other entities
+- CSV upload for most entities
+- Color picker rework
+- Regenerate provinces for selected states
+- Heightmap Risk mode: map restoration algorithm rework
+- Rivers: lock a river to keep it through regeneration
+- Submap and Transform fixes,
+- Save to machine creates a new file each time
+- Population layer: Shading land by population density by _[inviktos](https://github.com/inviktos)_
+- Altitude legend: heightmap colors by _[Avengium](https://github.com/Avengium)_
+- Rulers style: line and dash colors and a toggle to hide the measured values by _[Avengium](https://github.com/Avengium)_
+- Confirmations: Enter to confirm; Shift+Click on the button to act immediately without the confirmation dialog
+- Labels style: underlined parameter in label style editor
+- Cells layer: optionally render cell indexes with their own style (color, halo, font, size, shift, clip), and show cell/grid IDs in map tooltip
+- Travel Builder: directional arrow markers on journey paths and per-segment notes editable in Notes Editor
+- Paint editor: lock elements from being painted over
+- Military forces: hide/show individual regiments and toggle to show regiment names below units
+- Population layer: adjustable 3D bar height multiplier
+- Journey arrows and per-segment notes
+- Enter or Shift+Click to delete
+- Underlined labels
+- Cell id display
+
+**[1.154.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.154.0) - 2026-10-05**:
+
+- Azgaar Assistant can read map data and propose changes when your own AI key is provided
+- Icons: unified icon picker and uploader for goods, markers, regiments, burgs and emblems
+- Style: the Style tab is reworked
+- Atlas preset reworked
+- Relief: any icon can be a relief icon
+- Relief: new relief icons pack
+- Biome editor: editable relief icon pools
+- Emblems: live updates on edit in Armoria
+- Saving: choose the map file destination by _[spencerpruitt](https://github.com/spencerpruitt)_
+- States Editor: merged states can be kept as provinces by _[barrulus](https://github.com/barrulus)_
+- Diplomacy Overview: set relations on map click by _[WebHead89](https://github.com/WebHead89)_
+
+**[1.153.0](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.153.0) - 2026-09-16**:
 
 - Omnibar: global map search, press Space to open [1.153.0]
 - Style presets: Ink, Cinderwood and Frostbite [1.153.0]
@@ -61,7 +179,7 @@ Current version of the Fantasy Map Generator is the latest `master` branch. You 
 - Performance: a preset on the Options tab and a settings dialog [1.153.0]
 - Geographical Features Overview [1.153.0]
 - Coastline Editor: customizable per feature [1.153.0]
-- Wrap Tool: reshape cells with a brush; it replaces per-vertex dragging in the Coastline and Lake editors [1.153.0]
+- Wrap Tool: reshape cells with a brush [1.153.0]
 - Dialogs: titlebar button to restore the default position, columns and sorting [1.153.0]
 - Coastlines: local roughness instead of global [1.153.0]
 - Heightmap Editor: "Show drainage" overlay [1.153.0]
@@ -74,14 +192,13 @@ Current version of the Fantasy Map Generator is the latest `master` branch. You 
 - Legends: empty legends no longer redraw as an "undefined" row
 - Fog of war: the cover spans the full map, including areas outside the viewport
 - Memory: closing editors releases their listeners, detached elements and retained map references
-- States Editor: merging states can keep each merged state as a province of the ruling state by _[barrulus](https://github.com/barrulus)_
 
 **[1.152.1](https://github.com/Azgaar/Fantasy-Map-Generator/releases/tag/v1.152.1) - 2026-09-11**:
 
 - Legend boxes for States, Cultures, Religions, Biomes and Zones can be shown at the same time by _[esullivan9](https://github.com/esullivan9)_
-- Diplomacy: click states on the map to select relation targets, repair invalid pairs in the editor or matrix, and record only actual changes in bulk edits
-- States and Provinces: state creation and province recolouring refresh visible map layers immediately; province recolouring also updates the editor list
-- Goods editor: Show all respects the tag filter across pages, with consistent checkbox state and displayed counts
+- Diplomacy: click states on the map to select relation targets
+- States and Provinces: state creation and province recolouring refresh
+- Goods editor: Show all respects the tag filter across pages
 
 **[1.152.0](https://github.com/Azgaar/Fantasy-Map-Generator/archive/refs/tags/v1.152.0.zip)**:
 

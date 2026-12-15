@@ -1,8 +1,33 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { saveProjectCopy } from "./project-writer";
+
+vi.mock("node:fs/promises", async importOriginal => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, link: vi.fn(actual.link), readFile: vi.fn(actual.readFile) };
+});
+
+it("cleans up after readback and publication failures and can retry without losing the original", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "map-interruption-"));
+  try {
+    const dest = path.join(dir, "Recovery.map");
+    await writeFile(dest, "existing");
+    const bytes = Buffer.from("edited world");
+    vi.mocked(readFile).mockResolvedValueOnce(Buffer.from("short"));
+    await expect(saveProjectCopy(dest, bytes)).rejects.toThrow(/verified/);
+    expect(await readdir(dir)).toEqual(["Recovery.map"]);
+    vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error("disk full"), { code: "ENOSPC" }));
+    await expect(saveProjectCopy(dest, bytes)).rejects.toThrow("disk full");
+    expect(await readdir(dir)).toEqual(["Recovery.map"]);
+    const name = await saveProjectCopy(dest, bytes);
+    expect(await readFile(path.join(dir, name))).toEqual(bytes);
+    expect(await readFile(dest, "utf8")).toBe("existing");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 it("publishes verified copies without overwriting a world, even for simultaneous saves", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "map-write-"));

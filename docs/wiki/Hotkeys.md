@@ -4,22 +4,27 @@ This page covers hotkeys available in _Fantasy Map Generator_. Hotkeys are ignor
 
 General:
 
-- <kbd>Space</kbd> - open the [Omnibar](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Omnibar)
-- <kbd>F1</kbd> - show info
+- <kbd>Space</kbd> - open the Omnibar
+- <kbd>F1</kbd> - show what's new dialog
 - <kbd>F2</kbd> - generate new map
 - <kbd>F6</kbd> - quick save
 - <kbd>F9</kbd> - quick load
-- <kbd>Tab</kbd> - toggle options pane
-- <kbd>Escape</kbd> - close dialogs and hide the options pane
+- <kbd>Tab</kbd> - toggle options panes
+- <kbd>Escape</kbd> - close dialogs and hide the options pane; decline confirmation dialogs
+- <kbd>Enter</kbd> - confirm in confirmation dialogs
 - <kbd>Delete</kbd> - remove selected element
+- <kbd>Shift</kbd> + click on a button that asks for confirmation (remove, restore, recalculate, load and so on) - do it immediately, skipping the confirmation dialog
 - <kbd>+</kbd>, <kbd>=</kbd>, or <kbd>-</kbd> - change the active brush size (heightmap, paint or Wrap); otherwise zoom the map
 - <kbd>[</kbd> or <kbd>]</kbd> - change the active brush size. With no active brush, <kbd>[</kbd> toggles the Vignette layer
-- <kbd>Ctrl</kbd> + <kbd>S</kbd> - download .map file
+- <kbd>Ctrl</kbd> + <kbd>S</kbd> - save .map file to machine as a new file
+- <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> - overwrite the last saved .map file
 - <kbd>Ctrl</kbd> + <kbd>C</kbd> - save .map file to Dropbox
 - <kbd>Ctrl</kbd> + <kbd>Q</kbd> - toggle the save reminder
 - <kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd> - undo / redo in supported editors
 
 <kbd>Cmd</kbd> works instead of <kbd>Ctrl</kbd> on macOS.
+
+On a view-only map only the browsing keys work: <kbd>Space</kbd>, <kbd>F1</kbd>, <kbd>F2</kbd>, <kbd>F9</kbd>, <kbd>Tab</kbd>, <kbd>Escape</kbd>, <kbd>O</kbd>, the arrows, zoom and layer keys.
 
 Map scrolling and zooming:
 
@@ -97,6 +102,7 @@ Tools (<kbd>Alt</kbd> + <kbd>Shift</kbd> works as an alternative to <kbd>Shift</
 - <kbd>Shift</kbd> + <kbd>G</kbd> - open Goods editor
 - <kbd>Shift</kbd> + <kbd>J</kbd> - open Journeys Overview
 - <kbd>Shift</kbd> + <kbd>W</kbd> - open the Wrap Tool
+- <kbd>Shift</kbd> + <kbd>X</kbd> - open Development Editor
 - <kbd>Shift</kbd> + <kbd>=</kbd> - open Measurers editor
 
 These creation modes are bound to the produced characters, so they work on layouts where <kbd>Shift</kbd> + digit gives <kbd>!@#$%</kbd>:
@@ -111,6 +117,9 @@ Heightmap editor:
 
 - <kbd>Ctrl</kbd> + <kbd>Z</kbd> - undo an action
 - <kbd>Ctrl</kbd> + <kbd>Y</kbd> - redo an action
+- <kbd>Shift</kbd> + drag - lasso selection (Move tool)
+- <kbd>Alt</kbd> + drag - move a copy of the selection (Move tool)
+- <kbd>Escape</kbd> - cancel the move, or clear the selection (Move tool)
 
 Omnibar (while its search field is focused):
 
@@ -119,6 +128,20 @@ Omnibar (while its search field is focused):
 - <kbd>Escape</kbd> - close the Omnibar
 
 Start a query with **>** to show commands only.
+
+Map context menu (right-click on the map):
+
+- <kbd>↑</kbd> / <kbd>↓</kbd> - select the previous / next row
+- <kbd>Enter</kbd> - open the selected row
+- <kbd>Escape</kbd> - close the menu
+
+Journey path drawing:
+
+- <kbd>Backspace</kbd> - undo the last point
+
+Battle screen:
+
+- <kbd>Space</kbd> - start, pause or continue the battle
 
 Wrap Tool:
 

@@ -1,8 +1,12 @@
-import { closeDialogs } from "@/components/dialog/dialog-helpers";
-import { tip } from "@/components/tooltips";
+import { mapHistory } from "@/model/map-history";
+import { NameBases } from "@/model/society/names/name-bases";
+import { getFileName } from "@/services/io/file-name";
 import { savedMessage } from "@/services/platform";
 import { VERSION } from "@/services/versioning";
-import { getFileName } from "@/utils";
+import { Dialog } from "@/ui/dialog/dialog";
+import { toast } from "@/ui/toasts";
+import { t } from "@/utils/i18n";
+import { log } from "@/utils/logger";
 
 type ExportJsonType = "Full" | "Minimal" | "PackCells" | "GridCells";
 
@@ -14,13 +18,13 @@ const typeMap = {
 };
 
 function exportToJson(type: ExportJsonType): void {
-  if (customization) {
-    tip("Data cannot be exported when edit mode is active, please exit the mode and retry", false, "error");
+  if (options.app.mode) {
+    toast(t("Data cannot be exported when edit mode is active, please exit the mode and retry"), "error");
     return;
   }
-  closeDialogs("#alert");
+  Dialog.closeAll(undefined, { keepMessages: true });
 
-  TIME && console.time("exportToJson");
+  log.time("exportToJson");
   const mapData = typeMap[type]();
   const blob = new Blob([mapData], { type: "application/json" });
   const URL = window.URL.createObjectURL(blob);
@@ -28,9 +32,9 @@ function exportToJson(type: ExportJsonType): void {
   link.download = `${getFileName(type)}.json`;
   link.href = URL;
   link.click();
-  tip(savedMessage(link.download), true, "success", 7000);
+  toast(savedMessage(link.download), "success");
   window.URL.revokeObjectURL(URL);
-  TIME && console.timeEnd("exportToJson");
+  log.timeEnd("exportToJson");
 }
 
 function getFullDataJson(): string {
@@ -45,7 +49,7 @@ function getFullDataJson(): string {
     mapCoordinates: options.map.geography.coordinates,
     pack: packData,
     grid: gridData,
-    nameBases: Names.nameBases
+    nameBases: NameBases.loaded()
   });
 }
 
@@ -61,16 +65,14 @@ function getMinimalDataJson(): string {
     provinces: pack.provinces,
     religions: pack.religions,
     rivers: pack.rivers,
-    goods: pack.goods,
+    goods: options.map.goods,
     markers: pack.markers,
+    events: pack.events,
     markets: pack.markets,
     deals: pack.deals,
     routes: pack.routes,
     zones: pack.zones,
     measurers: pack.measurers,
-    customLayers: pack.customLayers ?? [],
-    archiveWorldId: pack.archiveWorldId,
-    archiveLegacyNotes: pack.archiveLegacyNotes,
     journeys: pack.journeys
   };
   return JSON.stringify({
@@ -78,7 +80,7 @@ function getMinimalDataJson(): string {
     settings,
     mapCoordinates: options.map.geography.coordinates,
     pack: packData,
-    nameBases: Names.nameBases
+    nameBases: NameBases.loaded()
   });
 }
 
@@ -115,12 +117,13 @@ function getSettings() {
     heightUnit: options.map.units.height.unit,
     heightExponent: options.map.units.height.exponent,
     temperatureScale: options.map.units.temperature.unit,
+    moneyUnit: options.map.units.money.unit,
     populationRate: options.map.units.population.scale,
     urbanization: options.map.units.population.urbanization.rate,
     urbanDensity: options.map.units.population.urbanization.density,
     options,
     mapName: options.map.lore.name,
-    stylePreset: stylePreset.value
+    stylePreset: options.map.style.preset
   };
 }
 
@@ -147,7 +150,11 @@ function getPackCellsData() {
     routes: pack.cells.routes,
     state: Array.from(pack.cells.state),
     religion: Array.from(pack.cells.religion),
-    province: Array.from(pack.cells.province)
+    province: Array.from(pack.cells.province),
+    good: Array.from(pack.cells.good),
+    market: Array.from(pack.cells.market),
+    development: Array.from(pack.cells.development),
+    prosperity: Array.from(pack.cells.prosperity)
   };
 
   return {
@@ -174,7 +181,11 @@ function getPackCellsData() {
       routes: data.routes[cellId],
       state: data.state[cellId],
       religion: data.religion[cellId],
-      province: data.province[cellId]
+      province: data.province[cellId],
+      good: data.good[cellId],
+      market: data.market[cellId],
+      development: data.development[cellId],
+      prosperity: data.prosperity[cellId]
     })),
     vertices: Array.from(pack.vertices.p).map((_, vertexId) => ({
       i: vertexId,
@@ -190,16 +201,14 @@ function getPackCellsData() {
     provinces: pack.provinces,
     religions: pack.religions,
     rivers: pack.rivers,
-    goods: pack.goods,
+    goods: options.map.goods,
     markers: pack.markers,
+    events: pack.events,
     markets: pack.markets,
     deals: pack.deals,
     routes: pack.routes,
     zones: pack.zones,
     measurers: pack.measurers,
-    customLayers: pack.customLayers ?? [],
-    archiveWorldId: pack.archiveWorldId,
-    archiveLegacyNotes: pack.archiveLegacyNotes,
     journeys: pack.journeys
   };
 }
@@ -234,6 +243,7 @@ function getGridCellsData() {
       v: grid.vertices.v[vertexId],
       c: grid.vertices.c[vertexId]
     })),
+    sampling: grid.sampling,
     spacing: grid.spacing,
     cellsY: grid.cellsY,
     cellsX: grid.cellsX,

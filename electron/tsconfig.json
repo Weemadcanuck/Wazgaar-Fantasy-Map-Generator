@@ -10,15 +10,8 @@
     "noUnusedParameters": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": [
-    "archive-export-ipc.ts",
-    "archive-export-location.ts",
-    "archive-export-report.ts",
-    "archive-export-writer.ts",
-    "main.ts",
-    "preload.ts",
-    "updater.ts"
-  ]
+  "include": ["main.ts", "preload.ts", "updater.ts"]
 }

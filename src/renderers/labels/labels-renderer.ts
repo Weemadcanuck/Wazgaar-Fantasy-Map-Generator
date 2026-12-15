@@ -1,31 +1,27 @@
-import { Layers } from "@/components/layers";
-import type { LabelGroup, LabelType } from "@/generators/labels-generator";
+import type { LabelGroup, LabelType } from "@/model/annotations/labels-generator";
 import type { LabelData } from "@/renderers/labels/labels";
+import { Layers } from "@/renderers/layers";
 import { Scene, ViewportLayers, type ViewportRenderContext } from "@/renderers/viewport/viewport-renderer";
+import { log } from "@/utils/logger";
+import { findEl } from "@/utils/node-utils";
 import { getLabelsData } from "./label-data";
 import { renderLabelGroups } from "./label-groups";
 import { createLabelElements } from "./label-markup";
 
 const scene = new Scene<LabelData>();
-const layer = ViewportLayers.register({
-  id: "labels",
-  render: reconcileLabels,
-  isActive: () => Layers.isOn("labels"),
-  scaleSensitive: true,
-  dependencies: () => options.map.labels.groups.flatMap(group => (group.layerDependency ? [group.layerDependency] : []))
-});
+const layer = ViewportLayers.register({ id: "labels", render: reconcileLabels });
 const labelsByGroup = new Map<string, LabelData[]>();
 
 export function drawLabels(): void {
   if (!Layers.isOn("labels")) return void removeLabels();
 
-  TIME && console.time("drawLabels");
+  log.time("drawLabels");
   renderLabelGroups();
-  document.getElementById("textPaths")?.replaceChildren();
+  findEl("textPaths")?.replaceChildren();
   scene.replace(getLabelsData());
   indexLabelsByGroup();
   layer.render();
-  TIME && console.timeEnd("drawLabels");
+  log.timeEnd("drawLabels");
 }
 
 export function removeLabels(): void {
@@ -69,7 +65,9 @@ function materializeLabel(label: LabelData, context: ViewportRenderContext): voi
   if (!groupOptions || !isGroupVisible({ group: groupOptions, bounds: context.bounds })) return;
   if (!isLabelVisible(context.bounds, label)) return;
 
-  const group = findElement(context.root, `labels-${label.group}`);
+  const group = findElement(context.root, "labels")?.querySelector(
+    `:scope > [data-group="${CSS.escape(label.group)}"]`
+  );
   const textPaths = findElement(context.root, "textPaths");
   if (!group || !textPaths) return;
 
@@ -92,7 +90,7 @@ function reconcileLabels(context: ViewportRenderContext): void {
 }
 
 function reconcileGroup(labels: Element, textPaths: Element, groupName: string, context: ViewportRenderContext): void {
-  const group = labels.querySelector<SVGGElement>(`#${CSS.escape(`labels-${groupName}`)}`);
+  const group = labels.querySelector<SVGGElement>(`:scope > [data-group="${CSS.escape(groupName)}"]`);
   const groupOptions = options.map.labels.groups.find(group => group.name === groupName);
   if (!group || !groupOptions) return;
 

@@ -1,9 +1,15 @@
-import { closeDialogs, destroyDialog } from "@/components/dialog/dialog-helpers";
-import { tip } from "@/components/tooltips";
+import { DEAL_KINDS } from "@/model/economy/deals";
+import { mapHistory } from "@/model/map-history";
+import { Dialog } from "@/ui/dialog/dialog";
+import { toast } from "@/ui/toasts";
+import { log } from "@/utils/logger";
+import { getFileName } from "./file-name";
+import "./archive-export.css";
+import { refreshArchiveNoteLinks } from "@/services/archive-note-links";
 import { savedMessage } from "@/services/platform";
 import { VERSION } from "@/services/versioning";
-import { ensureEl } from "@/utils";
-import { downloadFile, getFileName } from "@/utils/fileUtils";
+import { downloadFile } from "@/utils/file-utils";
+import { ensureEl } from "@/utils/node-utils";
 import {
   ARCHIVE_SCHEMA_VERSION,
   type ArchiveExportPlan,
@@ -24,29 +30,8 @@ import { getWorldId, rememberWorldId } from "./world-id";
 
 const getMapId = () => mapHistory.at(-1)?.created ?? 0;
 
-const JSZIP_SOURCE = "libs/jszip.min.js";
 const PROFILE_DIALOG_ID = "archiveExportProfile";
 const DIAGNOSTICS_DIALOG_ID = "archiveExportDiagnostics";
-
-let jsZipLoading: Promise<void> | undefined;
-
-const loadJsZip = (): Promise<void> => {
-  if (window.JSZip) return Promise.resolve();
-  if (jsZipLoading) return jsZipLoading;
-
-  jsZipLoading = new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = JSZIP_SOURCE;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error(`Cannot load script ${JSZIP_SOURCE}`));
-    document.head.append(script);
-  });
-  const pending = jsZipLoading;
-  void pending.catch(() => {
-    if (jsZipLoading === pending) jsZipLoading = undefined;
-  });
-  return pending;
-};
 
 export const getCurrentArchiveSnapshot = (): ArchiveWorldSnapshot => ({
   info: {
@@ -57,14 +42,40 @@ export const getCurrentArchiveSnapshot = (): ArchiveWorldSnapshot => ({
     urbanization: globalThis.options.map.units.population.urbanization.rate
   },
   pack: {
-    states: pack.states,
+    states: pack.states.map(state => ({
+      ...state,
+      pollTax: state.economy?.pollTax,
+      salesTax: state.economy?.salesTax,
+      treasury: state.economy?.treasury
+    })),
     provinces: pack.provinces,
-    burgs: pack.burgs,
+    // Index zero is the numeric no-settlement sentinel on some maps. Keep it out of the projection.
+    burgs: pack.burgs.filter(Boolean).map(burg => ({ ...burg, market: pack.cells.market?.[burg.cell] })),
     cultures: pack.cultures,
     religions: pack.religions,
-    goods: pack.goods,
+    goods: options.map.goods,
     markets: pack.markets,
-    deals: pack.deals,
+    deals: pack.deals.flatMap(([burg, market, good, kind, units, price, tax, tariff, carriage], i) => {
+      // Retained production never changed hands. A state order runs through its seat.
+      if (kind === DEAL_KINDS.kept) return [];
+      const sale = kind === DEAL_KINDS.sale;
+      const order = kind === DEAL_KINDS.order;
+      return [
+        {
+          i,
+          good,
+          units,
+          price,
+          tax,
+          tariff,
+          carriage,
+          seller: sale ? burg : market,
+          sellerType: sale ? "burg" : "market",
+          buyer: sale ? market : order ? pack.burgs[burg]?.state : burg,
+          buyerType: sale ? "market" : order ? "state" : "burg"
+        }
+      ];
+    }),
     customLayers: pack.customLayers,
     cells: { province: pack.cells.province }
   }
@@ -94,20 +105,19 @@ const recordExport = (
   });
 
 async function downloadArchive(): Promise<void> {
-  if (customization) {
-    tip("Archive data cannot be exported when edit mode is active. Exit the mode and retry", false, "error");
+  if (options.app.mode || options.map.viewOnly) {
+    toast("Open an editable map and finish editing before exporting Archive data.", "error");
     return;
   }
 
   const worldId = getWorldId();
 
-  TIME && console.time("downloadArchive");
   try {
+    await refreshArchiveNoteLinks();
     const snapshot = getCurrentArchiveSnapshot();
     const plan = buildArchiveExportPlan(snapshot, { worldId, profile: getCurrentProfile() });
-    await loadJsZip();
-
-    const zip = new window.JSZip();
+    const { default: JSZip } = await import("jszip");
+    const zip = new JSZip();
     const archiveRoot = sanitizeArchiveFilename(`${snapshot.info.mapName || "World"} (Azgaar Archive)`);
     for (const file of plan.files) zip.file(`${archiveRoot}/${file.path}`, file.content);
 
@@ -119,29 +129,27 @@ async function downloadArchive(): Promise<void> {
     const fileName = `${getFileName("Archive")}.zip`;
     downloadFile(blob, fileName, "application/zip");
     recordExport("download", "downloaded", plan, { fileName });
-    tip(savedMessage(fileName), true, "success", 7000);
+    toast(savedMessage(fileName), "success");
   } catch (error) {
-    ERROR && console.error(error);
-    tip(`Archive export failed: ${(error as Error)?.message || "Unknown error"}`, true, "error", 7000);
-  } finally {
-    TIME && console.timeEnd("downloadArchive");
+    log.error(error);
+    toast(`Archive export failed: ${(error as Error)?.message || "Unknown error"}`, "error");
   }
 }
 
 async function exportToDirectory(reuseLastDirectory = false): Promise<void> {
-  if (customization) {
-    tip("Archive data cannot be exported when edit mode is active. Exit the mode and retry", false, "error");
+  if (options.app.mode || options.map.viewOnly) {
+    toast("Open an editable map and finish editing before exporting Archive data.", "error");
     return;
   }
   if (!window.electron?.archiveExport) {
-    tip("Direct folder export is available in the desktop app", true, "error", 7000);
+    toast("Direct folder export is available in the desktop app", "error");
     return;
   }
 
   let worldId = getWorldId();
 
-  TIME && console.time("exportArchiveToDirectory");
   try {
+    await refreshArchiveNoteLinks();
     while (true) {
       const plan = buildArchiveExportPlan(getCurrentArchiveSnapshot(), { worldId, profile: getCurrentProfile() });
       const result = await window.electron.archiveExport.writeDirectory({
@@ -154,7 +162,7 @@ async function exportToDirectory(reuseLastDirectory = false): Promise<void> {
         worldId = result.reconnectWorldId;
         rememberWorldId(worldId);
         reuseLastDirectory = true;
-        tip("Reconnected this map to its existing Archive export", true, "success", 5000);
+        toast("Reconnected this map to its existing Archive export", "success");
         continue;
       }
       recordExport("directory", result.status, plan, {
@@ -162,21 +170,19 @@ async function exportToDirectory(reuseLastDirectory = false): Promise<void> {
         report: result.report
       });
       if (result.status === "written") {
-        tip("Archive reference directory was updated", true, "success", 7000);
+        toast("Archive reference directory was updated", "success");
       } else if (result.status === "unchanged") {
-        tip("Archive reference directory is already current", true, "success", 7000);
+        toast("Archive reference directory is already current", "success");
       } else if (result.status === "blocked") {
-        tip("Archive export was blocked by conflicts; no files were written", true, "error", 7000);
+        toast("Archive export stopped because of conflicts. No files were written.", "error");
       } else if (result.status === "failed") {
-        tip(`Archive export failed: ${result.message || "Unknown error"}`, true, "error", 7000);
+        toast(`Archive export failed: ${result.message || "Unknown error"}`, "error");
       }
       break;
     }
   } catch (error) {
-    ERROR && console.error(error);
-    tip(`Archive export failed: ${(error as Error)?.message || "Unknown error"}`, true, "error", 7000);
-  } finally {
-    TIME && console.timeEnd("exportArchiveToDirectory");
+    log.error(error);
+    toast(`Archive export failed: ${(error as Error)?.message || "Unknown error"}`, "error");
   }
 }
 
@@ -247,13 +253,13 @@ function openDiagnostics(): void {
     [
       "Custom point layers opted into Archive export",
       (snapshot.pack.customLayers ?? []).some(layer => layer.archiveExport),
-      "Map-authored reference; never automatic Archive canon"
+      "Map reference only"
     ],
-    ["Authored Archive prose and canon fields", false, "Archive-owned; never imported or overwritten"]
+    ["Authored Archive prose and canon fields", false, "Your own notes stay untouched"]
   ] as const;
 
-  closeDialogs(`#${DIAGNOSTICS_DIALOG_ID}`);
-  destroyDialog(DIAGNOSTICS_DIALOG_ID);
+  Dialog.closeAll(`#${DIAGNOSTICS_DIALOG_ID}`);
+  Dialog.destroy(DIAGNOSTICS_DIALOG_ID);
   const html = /* html */ `<div id="${DIAGNOSTICS_DIALOG_ID}" class="dialog stable archive-export-dialog">
     <h3>Current map and profile</h3>
     <dl style="display: grid; grid-template-columns: max-content 1fr; gap: 0.25em 0.8em">
@@ -285,12 +291,11 @@ function openDiagnostics(): void {
   </div>`;
   ensureEl("dialogs").insertAdjacentHTML("beforeend", html);
   ensureEl("archiveDiagnosticsConfigure").addEventListener("click", openConfiguration);
-  $(`#${DIAGNOSTICS_DIALOG_ID}`).dialog({
-    classes: { "ui-dialog": "archive-export-window" },
+  Dialog.open(DIAGNOSTICS_DIALOG_ID, {
     title: "Archive Export Diagnostics",
     width: Math.min(innerWidth * 0.9, 820),
     maxHeight: Math.min(innerHeight * 0.9, 760),
-    position: { my: "center", at: "center", of: "svg", collision: "fit" }
+    position: { my: "center", at: "center", of: "svg" }
   });
 }
 
@@ -319,24 +324,23 @@ const saveProfileForm = () => {
 
 const runConfiguredExport = async (target: "download" | "directory") => {
   saveProfileForm();
-  $(`#${PROFILE_DIALOG_ID}`).dialog("close");
+  Dialog.close(PROFILE_DIALOG_ID);
   if (target === "download") await downloadArchive();
   else await exportToDirectory();
 };
 
 function openConfiguration(): void {
-  if (customization) {
-    tip("Archive data cannot be exported when edit mode is active. Exit the mode and retry", false, "error");
+  if (options.app.mode || options.map.viewOnly) {
+    toast("Open an editable map and finish editing before exporting Archive data.", "error");
     return;
   }
 
-  closeDialogs(`#${PROFILE_DIALOG_ID}`);
-  destroyDialog(PROFILE_DIALOG_ID);
+  Dialog.closeAll(`#${PROFILE_DIALOG_ID}`);
+  Dialog.destroy(PROFILE_DIALOG_ID);
   const folderDisabled = window.electron?.archiveExport ? "" : "disabled";
   const html = /* html */ `<div id="${PROFILE_DIALOG_ID}" class="dialog stable archive-export-dialog">
     <p style="max-width: 42em">
-      Generated files remain reference-only. Optional simulation values never become Archive canon and their freshness is not tracked.
-      If a category is later disabled, its old generated snapshot is retained on disk for manual review rather than deleted.
+      These files are for reference. The Archive keeps your authored notes separate from generated values. Check the simulation before using it. Turning off a category leaves its previous snapshot on disk for review.
     </p>
     <div style="display: flex; gap: 0.5em; margin-bottom: 0.8em">
       <button type="button" id="archiveExportSafePreset">Reference-safe defaults</button>
@@ -394,12 +398,11 @@ function openConfiguration(): void {
   ensureEl("archiveExportDownload").addEventListener("click", () => void runConfiguredExport("download"));
   ensureEl("archiveExportDirectory").addEventListener("click", () => void runConfiguredExport("directory"));
 
-  $(`#${PROFILE_DIALOG_ID}`).dialog({
-    classes: { "ui-dialog": "archive-export-window" },
+  Dialog.open(PROFILE_DIALOG_ID, {
     title: "Archive Export Profile",
     resizable: false,
-    width: "fit-content",
-    position: { my: "center", at: "center", of: "svg", collision: "fit" }
+    width: "44em",
+    position: { my: "center", at: "center", of: "svg" }
   });
 }
 

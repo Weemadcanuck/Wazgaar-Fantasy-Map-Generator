@@ -1,15 +1,29 @@
 import { geoGraticule, geoOrthographic, geoPath, interpolateSpectral, range, scaleSequential, select } from "d3";
-import { destroyDialog } from "@/components/dialog/dialog-helpers";
-import { Layers } from "@/components/layers";
-import { Pins } from "@/components/pins";
-import { tip } from "@/components/tooltips";
-import { convertTemperature, ensureEl, findEl, getKmInDistanceUnit, parseTransform, rn, round } from "../utils";
+import { Controllers } from "@/controllers";
+import { Routes } from "@/model/economy/routes-generator";
+import { Options } from "@/model/options/options-model";
+import { Pins } from "@/model/options/pins";
+import { Biomes } from "@/model/physical/biomes-generator";
+import { Coordinates } from "@/model/physical/coordinates";
+import { Features } from "@/model/physical/features-generator";
+import { Precipitation } from "@/model/physical/precipitation-generator";
+import { Rivers } from "@/model/physical/river-generator";
+import { Temperature } from "@/model/physical/temperature-generator";
+import { convertTemperature, getKmInDistanceUnit } from "@/model/units";
+import { Layers } from "@/renderers/layers";
+import { Dialog } from "@/ui/dialog/dialog";
+import { checkbox } from "@/ui/elements/checkbox";
+import { bindPinIcons } from "@/ui/pin-icons";
+import { t } from "@/utils/i18n";
+import { ensureEl, findEl } from "@/utils/node-utils";
+import { rn } from "@/utils/number-utils";
+import { parseTransform, round } from "@/utils/string-utils";
 
 const projection = geoOrthographic().translate([100, 100]).scale(100);
 const path = geoPath(projection);
 
 function open(): void {
-  if (customization) return;
+  if (options.app.mode) return;
 
   renderDialog();
   updateInputValues();
@@ -17,28 +31,17 @@ function open(): void {
   updateGlobePosition();
   updateWindDirections();
 
-  $("#worldConfigurator").dialog({
-    title: "Configure World",
-    resizable: false,
-    width: "minmax(40em, 85vw)",
-    buttons: { "Update world": updateWorld },
-    open: function (this: HTMLElement) {
-      const checkbox = /* html */ `<div class="dontAsk" data-tip="Automatically update world on input changes and button clicks">
-        <input id="wcAutoChange" class="checkbox" type="checkbox" checked />
-        <label for="wcAutoChange" class="checkbox-label"><i>auto-apply changes</i></label>
-      </div>`;
-      const pane = this.parentElement?.querySelector(".ui-dialog-buttonpane");
-      pane?.insertAdjacentHTML("afterbegin", checkbox);
-
-      const button = this.parentElement?.querySelector(".ui-dialog-buttonset > button");
-      button?.addEventListener("mousemove", () => tip("Apply current settings to the map"));
-    },
-    close: () => destroyDialog("worldConfigurator")
+  Dialog.open("worldConfigurator", {
+    title: t("Configure World"),
+    buttons: [{ label: t("Update world"), onClick: updateWorld, tip: t("Apply current settings to the map") }],
+    footer: /* html */ `<div data-tip="${t("Automatically update world on input changes and button clicks")}">
+      ${checkbox("wcAutoChange", `<i>${t("auto-apply changes")}</i>`, "checked")}
+    </div>`
   });
 }
 
 function renderDialog(): void {
-  destroyDialog("worldConfigurator");
+  Dialog.destroy("worldConfigurator");
   ensureEl("dialogs").insertAdjacentHTML("beforeend", createDialogHtml());
   addListeners();
 }
@@ -55,23 +58,30 @@ function createDialogHtml(): string {
   </div>`;
 
   return /* html */ `<div id="worldConfigurator" class="dialog stable">
+    <style>
+      #worldControls > div { margin: 1px 0; padding: 2px 0; }
+      #worldControls input[type="number"] { border: 1px solid #e5e5e5; padding: 0px; width: 4em; }
+      #worldControls i[data-locked] { color: #626573; font-size: 0.8em; cursor: pointer; }
+      #globeWindArrows path { stroke-width: 1.7px; fill: none; stroke: #6072a3; pointer-events: none; }
+      #globeWindArrows circle { fill: #fff; fill-opacity: 0; stroke-opacity: 0.05; }
+    </style>
     <div style="display: flex">
-      <div id="worldControls">
-        ${temperatureControl("temperatureEquator", "Equator", "Set temperature at equator")}
-        ${temperatureControl("temperatureNorthPole", "North Pole", "Set the North Pole average yearly temperature")}
-        ${temperatureControl("temperatureSouthPole", "South Pole", "Set the South Pole average yearly temperature")}
+      <div id="worldControls" style="width: 18em; display: inline-block; vertical-align: top">
+        ${temperatureControl("temperatureEquator", t("Equator"), t("Set temperature at equator"))}
+        ${temperatureControl("temperatureNorthPole", t("North Pole"), t("Set the North Pole average yearly temperature"))}
+        ${temperatureControl("temperatureSouthPole", t("South Pole"), t("Set the South Pole average yearly temperature"))}
         <div>
           <i data-locked="0" id="lock_mapSize" class="icon-lock-open"></i>
-          <label data-tip="Set map size relative to the world size">
-            <i>Map size:</i>
+          <label data-tip="${t("Set map size relative to the world size")}">
+            <i>${t("Map size")}:</i>
             <input id="mapSizeInput" type="number" min="1" max="100" step="0.1" />%
             <input id="mapSizeOutput" type="range" min="1" max="100" step="0.1" />
           </label>
         </div>
         <div>
           <i data-locked="0" id="lock_latitude" class="icon-lock-open"></i>
-          <label data-tip="Set a North-South map shift, set to 50 to make map center lie on Equator">
-            <i>Latitudes:</i>
+          <label data-tip="${t("Set a North-South map shift, set to 50 to make map center lie on Equator")}">
+            <i>${t("Latitudes")}:</i>
             <input id="latitudeInput" type="number" min="0" max="100" step="0.1" />
             <br /><i>N</i
             ><input
@@ -86,8 +96,8 @@ function createDialogHtml(): string {
         </div>
         <div>
           <i data-locked="0" id="lock_longitude" class="icon-lock-open"></i>
-          <label data-tip="Set a West-East map shift, set to 50 to make map center lie on Prime meridian">
-            <i>Longitudes:</i>
+          <label data-tip="${t("Set a West-East map shift, set to 50 to make map center lie on Prime meridian")}">
+            <i>${t("Longitudes")}:</i>
             <input id="longitudeInput" type="number" min="0" max="100" step="0.1" />
             <br /><i>W</i
             ><input
@@ -102,34 +112,34 @@ function createDialogHtml(): string {
         </div>
         <div>
           <label
-            data-tip="Set precipitation - water amount clouds can bring. Defines rivers and biomes generation. Keep around 100% for default generation"
+            data-tip="${t("Set precipitation - water amount clouds can bring. Defines rivers and biomes generation. Keep around 100% for default generation")}"
           >
             <i data-locked="0" id="lock_prec" class="icon-lock-open"></i>
-            <i>Precipitation:</i>
+            <i>${t("Precipitation")}:</i>
             <input id="precInput" type="number" />%
             <input id="precOutput" type="range" min="0" max="500" />
           </label>
         </div>
-        <div data-tip="The coordinate extent this map was generated on. The next map's is set in Options">
-          <i>Map size:</i><br />
+        <div data-tip="${t("The coordinate extent this map was generated on. The next map's is set in Options")}">
+          <i>${t("Map size")}:</i><br />
           <span id="mapSize"></span> px = <span id="mapSizeFriendly"></span>
         </div>
         <div>
-          <i data-tip="Length of Meridian. Almost half of the equator length">Meridian length:</i><br />
-          <span id="meridianLength" data-tip="Length of Meridian in pixels"></span> px =
+          <i data-tip="${t("Length of Meridian. Almost half of the equator length")}">${t("Meridian length")}:</i><br />
+          <span id="meridianLength" data-tip="${t("Length of Meridian in pixels")}"></span> px =
           <span
             id="meridianLengthFriendly"
-            data-tip="Length of Meridian is friendly units (depends on user configuration)"
+            data-tip="${t("Length of Meridian is friendly units (depends on user configuration)")}"
           ></span>
           <span
             id="meridianLengthEarth"
-            data-tip="Fantasy world Meridian length relative to real-world Earth (20k km)"
+            data-tip="${t("Fantasy world Meridian length relative to real-world Earth (20k km)")}"
           ></span>
         </div>
-        <div data-tip="Map coordinates on globe"><i>Coords:</i> <span id="mapCoordinates"></span></div>
+        <div data-tip="${t("Map coordinates on globe")}"><i>${t("Coords")}:</i> <span id="mapCoordinates"></span></div>
       </div>
       <div style="display: flex; flex-direction: column; align-items: flex-end">
-        <svg id="globe" width="22em" viewBox="-20 -25 240 240">
+        <svg id="globe" width="22em" viewBox="-20 -25 240 240" style="stroke: black; stroke-width: 1">
           <defs>
             <linearGradient id="temperatureGradient" x1="0" x2="0" y1="0" y2="1">
               <stop id="grad90" offset="0%" stop-color="blue" />
@@ -141,7 +151,7 @@ function createDialogHtml(): string {
               <stop id="grad-90" offset="100%" stop-color="blue" />
             </linearGradient>
           </defs>
-          <g id="globeNoteLines">
+          <g id="globeNoteLines" style="stroke-dasharray: 5; stroke: #bbb">
             <line x1="5" x2="220" y1="0" y2="0" />
             <line x1="5" x2="220" y1="13" y2="13" />
             <line x1="5" x2="220" y1="49.5" y2="49.5" />
@@ -150,7 +160,7 @@ function createDialogHtml(): string {
             <line x1="5" x2="220" y1="187" y2="187" />
             <line x1="5" x2="220" y1="200" y2="200" />
           </g>
-          <g id="globeWindArrows" data-tip="Click to change wind direction" stroke-linejoin="round">
+          <g id="globeWindArrows" style="fill: none; stroke: #6072a3; cursor: pointer" data-tip="${t("Click to change wind direction")}" stroke-linejoin="round">
             <circle cx="210" cy="6" r="12" />
             <path data-tier="0" d="M210,11 v-10 l-3,3 m6,0 l-3,-3" transform="rotate(225 210 6)" />
             <circle cx="210" cy="30" r="12" />
@@ -164,11 +174,11 @@ function createDialogHtml(): string {
             <circle cx="210" cy="194" r="12" />
             <path data-tier="5" d="M210,199 v-10 l-3,3 m6,0 l-3,-3" transform="rotate(315 210 194)" />
           </g>
-          <g id="globaAxisLabels">
-            <text x="82%" y="-4%">wind</text>
-            <text x="-8%" y="-4%">latitude</text>
+          <g id="globaAxisLabels" style="font-style: italic; font-size: 9px; font-family: var(--monospace); stroke: none; fill: #001754">
+            <text x="82%" y="-4%">${t("wind")}</text>
+            <text x="-8%" y="-4%">${t("Latitude")}</text>
           </g>
-          <g id="globeLatLabels">
+          <g id="globeLatLabels" style="font-size: 9px; font-family: var(--monospace); stroke: none; fill: #001754">
             <text x="-15" y="5">90°</text>
             <text x="-15" y="18">60°</text>
             <text x="-15" y="53">30°</text>
@@ -178,23 +188,23 @@ function createDialogHtml(): string {
             <text x="-15" y="204">90°</text>
           </g>
           <circle id="globeGradient" cx="100" cy="100" r="100" fill="url(#temperatureGradient)" stroke="none" />
-          <line id="globePrimeMeridian" x1="100" x2="100" y1="0" y2="200" />
-          <line id="globeEquator" x1="1" x2="200" y1="100" y2="100" />
+          <line id="globePrimeMeridian" x1="100" x2="100" y1="0" y2="200" style="stroke: blue; stroke-width: 1.4" />
+          <line id="globeEquator" x1="1" x2="200" y1="100" y2="100" style="stroke: red; stroke-width: 1.4" />
           <circle id="globeOutline" cx="100" cy="100" r="100" fill="none" />
-          <path id="globeGraticule" />
-          <path id="globeArea" />
+          <path id="globeGraticule" style="fill: none; stroke-width: 0.2" />
+          <path id="globeArea" style="fill: white; fill-opacity: 0.3" />
         </svg>
-        <button id="restoreWinds" data-tip="Click to restore default (Earth-based) wind directions">
-          Restore winds
+        <button id="restoreWinds" data-tip="${t("Click to restore default (Earth-based) wind directions")}">
+          ${t("Restore winds")}
         </button>
       </div>
     </div>
     <div style="margin-top: 0.3em">
-      <i>Presets:</i>
-      <button id="wcWholeWorld" data-tip="Click to set map size to cover the whole world">Whole world</button>
-      <button id="wcNorthern" data-tip="Click to set map size to cover the Northern latitudes">Northern</button>
-      <button id="wcTropical" data-tip="Click to set map size to cover the Tropical latitudes">Tropical</button>
-      <button id="wcSouthern" data-tip="Click to set map size to cover the Southern latitudes">Southern</button>
+      <i>${t("Presets")}:</i>
+      <button id="wcWholeWorld" data-tip="${t("Click to set map size to cover the whole world")}">${t("Whole world")}</button>
+      <button id="wcNorthern" data-tip="${t("Click to set map size to cover the Northern latitudes")}">${t("Northern")}</button>
+      <button id="wcTropical" data-tip="${t("Click to set map size to cover the Tropical latitudes")}">${t("Tropical")}</button>
+      <button id="wcSouthern" data-tip="${t("Click to set map size to cover the Southern latitudes")}">${t("Southern")}</button>
     </div>
   </div>`;
 }
@@ -214,7 +224,7 @@ function addListeners(): void {
   ensureEl("wcTropical").addEventListener("click", () => applyWorldPreset(33, 50));
   ensureEl("wcSouthern").addEventListener("click", () => applyWorldPreset(33, 75));
 
-  Pins.bindIcons(ensureEl("worldConfigurator"), currentValue);
+  bindPinIcons(ensureEl("worldConfigurator"), currentValue);
 }
 
 /** What each lock icon in this dialog pins */
@@ -272,9 +282,9 @@ function convertedTemperature(temperatureCelsius: number): string {
 
 function updateConvertedTemperatures(): void {
   const { equator, northPole, southPole } = options.map.climate.temperature;
-  ensureEl("temperatureEquatorConverted").innerText = convertedTemperature(equator);
-  ensureEl("temperatureNorthPoleConverted").innerText = convertedTemperature(northPole);
-  ensureEl("temperatureSouthPoleConverted").innerText = convertedTemperature(southPole);
+  ensureEl("temperatureEquatorConverted").textContent = convertedTemperature(equator);
+  ensureEl("temperatureNorthPoleConverted").textContent = convertedTemperature(northPole);
+  ensureEl("temperatureSouthPoleConverted").textContent = convertedTemperature(southPole);
 }
 
 /** The object is the source: push what it holds into both halves of every control that shows it */
@@ -306,8 +316,9 @@ function updateWorld(): void {
   Temperature.generate();
   Precipitation.generate();
   const heights = new Uint8Array(pack.cells.h);
-  Rivers.generate();
+  Rivers.generate(true, Rivers.getLocked());
   Rivers.specify();
+  Routes.sync(); // its river edges follow the rivers
   pack.cells.h = new Float32Array(heights);
   Biomes.define();
   Features.defineGroups();
@@ -315,7 +326,7 @@ function updateWorld(): void {
 
   Layers.draw("temperature", "precipitation");
   Layers.draw("biomes", "coordinates", "rivers");
-  if (findEl("canvas3d")) setTimeout(() => window.Controllers.View3d.update(), 500);
+  if (findEl("canvas3d")) setTimeout(() => Controllers.View3d.update(), 500);
 }
 
 function updateGlobePosition(): void {

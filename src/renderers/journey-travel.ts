@@ -1,7 +1,9 @@
 // Traveler marker tweened along a hovered journey (or one of its segments), drawn on #debug
 import { easeLinear, easeSinInOut, select } from "d3";
-import { viewport } from "@/components/viewport";
-import type { Journey, JourneyPoint, JourneySegment } from "@/types/Journey";
+import { Journeys } from "@/model/story/journeys/journeys-generator";
+import { Layers } from "@/renderers/layers";
+import { viewport } from "@/renderers/viewport/viewport";
+import type { Journey, JourneyPoint, JourneySegment } from "@/types/journey";
 import { getSegmentPathData } from "./draw-journeys";
 
 const GROUP_ID = "journeyTravel";
@@ -33,7 +35,7 @@ export function startJourneyTravel(journeyId: number, segmentId?: number): void 
 export function stopJourneyTravel(): void {
   runId++;
   clearTimeout(loopTimeout);
-  const group = select("#debug").select(`#${GROUP_ID}`);
+  const group = select(Layers.get("debug").find()).select(`#${GROUP_ID}`);
   group.selectAll("*").interrupt();
   group.remove();
 }
@@ -72,7 +74,7 @@ function getSteps(journey: Journey, segmentId?: number): Step[] {
 }
 
 function play(steps: Step[], id: number): void {
-  const group = select("#debug").append("g").attr("id", GROUP_ID).attr("pointer-events", "none");
+  const group = select(Layers.get("debug").find()).append("g").attr("id", GROUP_ID).attr("pointer-events", "none");
 
   const width = Number(styles.journeys.attrs["stroke-width"]) || 1.8;
   const radius = Math.max(width * 1.5, 4 / viewport.scale); // stays legible when the map is zoomed out

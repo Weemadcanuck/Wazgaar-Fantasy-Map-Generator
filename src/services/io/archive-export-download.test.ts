@@ -2,8 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ArchiveDirectoryRequest, ArchiveDirectoryResult } from "@/types/archive-export-ipc";
 import { loadArchiveExportDiagnostic } from "./archive-export-diagnostics";
-import { ArchiveExportDownload } from "./archive-export-download";
+import { ArchiveExportDownload, getCurrentArchiveSnapshot } from "./archive-export-download";
 import { saveArchiveSimulationOptions } from "./archive-export-profile";
+
+vi.mock("jszip", () => ({ default: FakeZip }));
+vi.mock("@/model/map-history", () => ({ mapHistory: [{ created: 1788160068282 }] }));
+vi.mock("@/ui/toasts", () => ({ toast: vi.fn() }));
+vi.mock("@/ui/dialog/dialog", () => ({ Dialog: { closeAll: vi.fn(), destroy: vi.fn(), open: vi.fn() } }));
 
 const archivedFiles = new Map<string, string>();
 
@@ -25,10 +30,13 @@ beforeEach(() => {
   vi.restoreAllMocks();
 
   vi.stubGlobal("options", {
-    map: { lore: { name: "Jotun" }, units: { population: { scale: 1000, urbanization: { rate: 1 } } } }
+    app: { mode: null },
+    map: {
+      goods: [{ i: 0, name: "Wood", unit: "pile", value: 1, tags: ["construction"] }],
+      lore: { name: "Jotun" },
+      units: { population: { scale: 1000, urbanization: { rate: 1 } } }
+    }
   });
-  vi.stubGlobal("mapHistory", [{ created: 1788160068282 }]);
-  globalThis.customization = 0;
   globalThis.pack = {
     states: [
       { i: 0, name: "Neutrals" },
@@ -41,24 +49,46 @@ beforeEach(() => {
       { i: 2, name: "Gorgorothi Gestalt" }
     ],
     religions: [{ i: 0, name: "No religion" }],
-    goods: [{ i: 0, name: "Wood", unit: "pile", value: 1, tags: ["construction"] }],
     markets: [{ i: 1, name: "Drelgard Market", centerBurgId: 1, goods: {} }],
     deals: [],
-    cells: { province: new Uint16Array([0, 3]) }
+    cells: { province: new Uint16Array([0, 3]), market: new Uint16Array([0, 9]) }
   } as unknown as typeof pack;
 
-  window.JSZip = FakeZip as unknown as typeof window.JSZip;
   window.electron = undefined;
   window.URL.createObjectURL = vi.fn(() => "blob:archive");
   window.URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  const dialog = vi.fn();
-  globalThis.$ = vi.fn((selector: unknown) =>
-    selector === ".dialog:visible" ? { not: () => ({ each: () => undefined }) } : { dialog }
-  );
 });
 
 describe("in-application Archive export", () => {
+  it("projects polity finance, sales, purchases and state orders without inventing a trade for kept goods", () => {
+    Object.assign(pack.states[1], { economy: { treasury: 522, salesTax: 0.07, pollTax: 2 } });
+    pack.burgs[1] = { ...pack.burgs[0], i: 1, state: 1 };
+    pack.deals = [
+      [1, 9, 0, 0, 12, 3, 4, 5, 0.25],
+      [1, 9, 0, 2, 3, 4, 0, 0, 0],
+      [1, 9, 0, 3, 5, 0, 0, 0, 0],
+      [1, 9, 0, 4, 11, 5, 1, 1, 0]
+    ];
+    const data = getCurrentArchiveSnapshot().pack;
+    expect(data.states[1]).toMatchObject({ treasury: 522, salesTax: 0.07, pollTax: 2 });
+    expect(data.burgs[1].market).toBe(9);
+    expect(data.deals).toMatchObject([
+      { i: 0, seller: 1, sellerType: "burg", buyer: 9, buyerType: "market", tariff: 5, carriage: 0.25 },
+      { i: 1, seller: 9, sellerType: "market", buyer: 1, buyerType: "burg" },
+      { i: 3, seller: 9, sellerType: "market", buyer: 1, buyerType: "state" }
+    ]);
+  });
+
+  it("omits Azgaar's numeric sentinel and invalid references when projecting settlement markets", async () => {
+    pack.burgs = [0, pack.burgs[0], {}] as unknown as typeof pack.burgs;
+    await ArchiveExportDownload.downloadArchive();
+    const notes = [...archivedFiles.keys()].filter(path => path.includes("/Burgs/"));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("Drelgard");
+    expect([...archivedFiles.values()].join("")).not.toContain("burg:undefined");
+  });
+
   it("packages the live map projection under one Archive root", async () => {
     await ArchiveExportDownload.downloadArchive();
 
@@ -78,7 +108,6 @@ describe("in-application Archive export", () => {
     window.electron = {
       isElectron: true,
       platform: "win32",
-      requestQuit: vi.fn(),
       versions: { electron: "test", chrome: "test", node: "test" },
       archiveExport: { writeDirectory }
     };
@@ -102,7 +131,6 @@ describe("in-application Archive export", () => {
     window.electron = {
       isElectron: true,
       platform: "win32",
-      requestQuit: vi.fn(),
       versions: { electron: "test", chrome: "test", node: "test" },
       archiveExport: { writeDirectory }
     };

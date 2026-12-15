@@ -102,7 +102,7 @@ A `Layer` is a value: an identity, an SVG group and how to render it. On/off sta
 registry, so a layer needs no back-reference to it.
 
 ```ts
-// src/components/layers.ts
+// src/renderers/layers.ts
 interface LayerParams<Id extends string = string> {
   id: Id; // canonical identity, persisted in the .map file
   element?: string; // id of the svg group holding the content, defaults to the layer id
@@ -128,10 +128,10 @@ class Layer<Id extends string = string> {
 
 Decisions:
 
-- **`parent` is required, `element` is not.** Which SVG root a layer belongs to is a real decision;
-  the element id defaults to the layer id and is spelled out only for the layers whose group still
-  carries a legacy name (`terrs`, `relig`, `provs`, `prec`, `icons`, `armies`, `ruler`, …).
-  `children`, `attrs`, `draw` and `erase` are optional because their absence means "none".
+- **`parent` is required.** Which SVG root a layer belongs to is a real decision; the group's
+  element id is always the layer id (the legacy names, `terrs`, `relig`, `provs`, `ruler`, …, were
+  dropped in v1.160 and survive only in the migrations). `children`, `attrs`, `draw` and `erase` are
+  optional because their absence means "none".
 - **`getEl()` performs a live lookup.** Loading a `.map` replaces the whole `#map` subtree, so a
   cached node would go stale; `getElementById` is a hash lookup and not worth an invalidation rule.
   It throws rather than returning `null`: after `Layers.init()` a missing element is a bug, and
@@ -256,7 +256,7 @@ authoritative for order and a layer without an entry simply has no button.
 
 ### Presets
 
-`src/components/layers-presets.ts` keeps presets as arrays of layer ids in localStorage; only the
+`src/app/layers-presets.ts` keeps presets as arrays of layer ids in localStorage; only the
 application path changed. A stored preset is loaded only if every id in it is a layer this build has
 (`Layers.has`); one naming an unknown id is dropped, and the user recreates it — presets are cheap to
 rebuild and not worth a migration path. Stored presets from before the change hold `toggle*` ids, so
@@ -312,7 +312,7 @@ Untranslated `public/modules/**/*.js` reads state through `window.Layers`; the D
 - **What makes a good test here:** assert external behaviour of the registry against fake layers —
   what ends up active, in what order the SVG groups sit, which `draw`/`erase` callbacks ran. Do not
   assert on private fields or listener call counts.
-- **Module under test:** `LayersRegistry` and `Layer` (`src/components/layers.test.ts`). The class is
+- **Module under test:** `LayersRegistry` and `Layer` (`src/renderers/layers.test.ts`). The class is
   exported so the test builds its own instance over fake layers instead of resetting the singleton's
   module; the real layer list is configuration, and renderers keep their own tests. The test builds
   its own `#map`/`#viewbox` fixture and needs no `pack`/`grid`.
@@ -323,8 +323,7 @@ Untranslated `public/modules/**/*.js` reads state through `window.Layers`; the D
   preserves permanent layers and ignores unknown ids; `move` reorders array and SVG together;
   `restore` applies order and state without drawing, handles unknown and missing ids, and round-trips
   `state`; `subscribe` emits once per operation and stops after unsubscribing.
-- **E2E:** `tests/e2e/` covers what unit tests cannot — `layers.spec.ts` (per-layer DOM snapshots),
-  `layer-content.spec.ts` (content after hide/show), `layer-teardown.spec.ts` (user data and edited
+- **E2E:** `tests/e2e/` covers what unit tests cannot — `layer-content.spec.ts` (content after hide/show), `layer-teardown.spec.ts` (user data and edited
   styles survive teardown), `layer-scenarios.spec.ts` (presets, regeneration, reordering, export),
   and `layers-round-trip.spec.ts` (active set and custom order survive save and load — the behaviour
   `data[50]` exists for).

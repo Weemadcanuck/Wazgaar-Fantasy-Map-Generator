@@ -29,6 +29,8 @@ const handleDirectoryExport = async (
   request: ArchiveDirectoryRequest
 ): Promise<ArchiveDirectoryResult> => {
   const window = BrowserWindow.fromWebContents(event.sender);
+  if (!window || event.senderFrame !== event.sender.mainFrame)
+    return { status: "failed", message: "Only the main map window can export Archive files." };
   try {
     const rememberedDirectory = request.reuseLastDirectory ? readLastArchiveDirectory(locationFile()) : undefined;
     const selection = rememberedDirectory ? undefined : await chooseDirectory(window);

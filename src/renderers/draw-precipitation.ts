@@ -1,15 +1,18 @@
-import { easeSinIn, select, transition } from "d3";
-import { ensureEl, rn } from "@/utils";
+import { easeSinIn, type Selection, select, transition } from "d3";
+import { Precipitation } from "@/model/physical/precipitation-generator";
+import type { Layer } from "@/renderers/layer";
+import { log } from "@/utils/logger";
+import { rn } from "@/utils/number-utils";
 
-export function drawPrecipitation(): void {
-  TIME && console.time("drawPrecipitation");
+export function drawPrecipitation(layer: Layer): void {
+  log.time("drawPrecipitation");
   const { cells, points } = grid;
 
-  const prec = select(ensureEl<SVGGElement>("prec"));
+  const prec = select(layer.getEl());
   prec.selectAll("*").remove();
 
   const show = transition().duration(800).ease(easeSinIn);
-  drawWindDirections();
+  drawWindDirections(prec);
   prec.selectAll("text").attr("opacity", 0).transition(show).attr("opacity", 1);
 
   const cellsNumberModifier = (options.map.graph.points / 10000) ** 0.25;
@@ -27,17 +30,13 @@ export function drawPrecipitation(): void {
     .transition(show)
     .attr("r", cellId => getRadius(cells.prec[cellId]));
 
-  TIME && console.timeEnd("drawPrecipitation");
-}
-
-export function removePrecipitation(): void {
-  select(ensureEl<SVGGElement>("prec")).selectAll("*").remove();
+  log.timeEnd("drawPrecipitation");
 }
 
 /** arrows showing where the prevailing winds enter the map */
-function drawWindDirections(): void {
+function drawWindDirections(prec: Selection<SVGGElement, unknown, null, undefined>): void {
   const { westerly, easterly, northerly, southerly } = Precipitation.getWinds();
-  const wind = select(ensureEl<SVGGElement>("prec")).append("g").attr("id", "wind");
+  const wind = prec.append("g").attr("id", "wind");
 
   const addArrow = (x: number, y: number, symbol: string) =>
     wind.append("text").attr("text-rendering", "optimizeSpeed").attr("x", x).attr("y", y).text(symbol);

@@ -9,7 +9,12 @@ sections with one storage location, one schema and one model:
 | `options.generation` | what to ask the generators for next time | never                                   |
 | `options.app`        | how this browser behaves                 | never                                   |
 
-The whole object lives in `localStorage` under `fmg-options`. `options.map` is also, byte for
+The whole object lives in `localStorage` under `fmg-options`, except the sections that outgrow its few megabytes:
+`options.map.customIcons` and `options.map.nameBases`, kept in IndexedDB under `fmg-custom-icons` and `fmg-namebases`.
+`Options.fromIndexedDB` reads them at boot, after `Options.restore`, and neither is written before its read succeeds,
+so a database that cannot open never loses what it holds. A full storage keeps what it last held and tells the user
+once a session, as the `.map` file still holds the map's own; any other failure to save throws, naming what was not saved.
+`options.map` is also, byte for
 byte, what a `.map` file stores in its settings block: saving writes that object and loading
 replaces it, so the two cannot drift apart. There is no second object and no conversion.
 
@@ -34,7 +39,7 @@ the way they do, not a copy of what they contain.
    one value, and never two forms of one — a density step and the cell count it stands for are the
    same request said twice, so only the step is stored.
 4. **A value belongs in `map` if and only if the map cannot be operated correctly without it.**
-5. **The model is the store.** `options` is a global the model declares and initializes, written
+5. **The model is the store.** `options` is the ambient object the model declares, written
    plainly — `options.map.units.area.unit = …` — because a value takes effect where it is written.
    What remembers it is `Options.save()` (debounced) or `Options.persist()` for the few places that
    must not wait: boot, reset, and the end of a generation or a load.
@@ -61,7 +66,9 @@ behaving like itself).
 | `states.growthRate`  | only the states generator, whenever it is asked to run | `generation` |
 | heightmap template   | the generators that raise the terrain, while they run  | `generation` |
 | `cultures.set`       | marker generation branches on it long after generation | `map`        |
+| `names.mode`         | every name given after generation, renames included    | `map`        |
 | `coastline`          | building a feature path at render time                 | `map`        |
+| `relief.rules`       | re-placing a pool's relief long after generation       | `map`        |
 | `graph.width/height` | every latitude, longitude and full-map cover           | `map`        |
 | 3D erosion detail    | the 3D renderer, this session only                     | `app`        |
 
@@ -77,8 +84,9 @@ template raised the terrain and is never consulted again.
 
 **`options.map`** is cell-independent map data: the seed, the graph extent, where the map sits on
 the globe and the climate that produced its per-cell values, the culture set, lore, units, the
-style preset, the definition sets, and the coastline settings the renderer reads. Everything keyed
-by cell lives in `data` instead.
+style preset, the definition sets, the coastline settings the renderer reads, the relief rules, and `viewOnly`
+when the file opens for browsing only (written only by a view-only save). Everything keyed by cell lives in `data`
+instead.
 
 Some of it is **derived** — `geography.coordinates` is computed from `mapSize`, `latitude`,
 `longitude` and the aspect ratio. A derived value is re-derived **the moment any of its inputs
@@ -96,10 +104,22 @@ land in `map.geography`, which keeps lock handling out of terrain generation.
 
 **`options.app`** is the preferences: they take effect immediately and generate nothing.
 Two rules keep the boundary sharp. **"Show all regardless of zoom" is a preference** —
-`labels.showAll` turns off zoom culling for this browser, while `labels.resizeOnZoom` decides how
-the map's own typography behaves and so belongs to `map`. And **a preference the user has not set
+`labels.showAll` turns off zoom culling for this browser; the map's own typography lives in the
+style record. And **a preference the user has not set
 is `null`, not a guess** — interface size follows the screen and the viewport follows the window
 until someone chooses otherwise, so a control's reset writes `null` rather than today's number.
+One value lives here for the session only: `app.mode`, the edit mode the user is in (`"heightmap"`,
+`"paint"`, `"addState"`…, or `null`). While it is set, other editors, saving, loading and regeneration
+stay off. It is never written to localStorage, so a reload always starts outside any mode.
+
+**Debugging** is a preference too: `app.debug` lists the diagnostics this browser has on (`DEBUG_MODES`
+in `utils/logger.ts`: `economy`, `temperature`, `cloud`), checked under Debugging in the Advanced options
+and handed to `log.setDebug` on boot and on every change; code asks `log.debug.<mode>`. A diagnostic may
+change the view and create data of its own (console output, an in-memory record such as `EconomyDebug`,
+extra rows in a dialog), but it must **never** change the `.map` file: not a value, not a key, not its
+structure. What it records lives outside `pack` and `options.map`, so a map saved with every diagnostic
+on is the same file as one saved with none, which makes turning one on always safe. A new diagnostic
+is a new entry in `DEBUG_MODES` with a label and tip in the Advanced options, under the same rule.
 
 The **viewport** is the clearest case of the last rule, and the one most often confused with the
 extent: the extent is the coordinate space the map's geometry lives in, fixed for the life of its
@@ -118,14 +138,28 @@ value into the control still applies it, and it stands until the next fit re-der
 
 ### The definition sets
 
-Military unit types, transport types, burg groups, label groups and the coastline settings sit in
-`options.map` however much they look like user settings, because **entities point at them by
-name**: a set that travels separately from its entities opens a map with unresolved references.
+Military unit types, transport types, development eras, burg groups, label groups, goods, name bases, the custom icons
+and the coastline settings sit in `options.map` however much they look like user settings, because **entities
+point at them by name or id**: a set that travels separately from its entities opens a map with unresolved
+references. Eras are read by level rather than pointed at, and travel with the map so it shows the names it was
+made with.
 
 They are also the set the **next** map starts from: they survive a refresh because they are in
 `options`, and `Options.randomize()` carries them across explicitly while resetting everything else
 in `options.map`. A set is never empty — the boundary repairs one that arrives empty from the
-module that owns it, because a label type with no group draws no labels.
+module that owns it, because a label type with no group draws no labels. The custom icons are the
+exception: a map may carry none. So are the name bases.
+
+The next map keeps the goods whole, with one exception: `Goods.clearEntityMultipliers` drops multipliers keyed by
+one map's culture, state, religion or zone ids. Goods feed population, so a changed catalogue changes what a seed generates.
+They also keep old tuning across releases until the user restores the defaults. Files before v1.157.0 keep goods
+in record 41, which `load.ts` moves to `options.map.goods`. Goods may be empty until `Goods.generate` restores the
+defaults.
+
+`nameBases` holds only the bases the user added or edited, each in full. The built-in ones come with the app and are
+never stored: they are large, and a stored copy would miss what later releases add to them. A base under the id of a
+built-in one stands in its place; `NameBases.all` gives the whole list. Files before v1.160.0 keep bases in record 31,
+which the migration moves here.
 
 ### Locks
 
@@ -156,7 +190,7 @@ user last set.
 | Layer presets | `preset`/`presets`                      | no             |
 | Style presets | `fmgStyle_*`                            | no             |
 | App flags     | `version`, `debug`, and other bare keys | no             |
-| Credentials   | cloud, AI and help-assistant tokens     | no             |
+| Credentials   | cloud, AI and Assistant tokens     | no             |
 
 **One key holds all three sections.** A preference does not get a `localStorage` key of its own,
 however small it is: a key beside the object is a second source of truth for a control the object
@@ -250,6 +284,8 @@ These are the properties the design exists to guarantee, and the ones worth asse
   ran. Changing a request without generating changes no file.
 - **The app survives maps.** Loading any map leaves `options.app`, `options.generation` and the
   pins unchanged, save for the extent, which never overrides a pin.
+- **Diagnostics leave no trace.** Saving with any `app.debug` mode on writes the same file as saving with
+  none.
 - **The map survives a reload.** Anything needed to render or operate the map is in the file, so a
   fresh browser opens it identically.
 - **Derivation is idempotent.** Re-deriving a derived value from a saved file reproduces the saved

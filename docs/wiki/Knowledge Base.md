@@ -22,7 +22,7 @@ Could be cause you don't have a culture over that area or that the biome on that
 
 ### Where can I get a specific map like Earth or Europe? Or maybe a map of Tamriel or map of Westeros
 
-For Earth-based maps go to Options -> Heightmap and click on the field to open the heightmap gallery, it contains dozens of precreated real-world heightmaps (Earth, Europe, Africa and so on). For other pre-generated maps go to https://cartographyassets.com/asset-category/specific-assets/azgaars-generator. If nothing is there, you can import your own heightmap using the image converter: Tools -> Heightmap -> Erase -> Image Converter
+For real-world maps open Options -> Heightmap and pick one from the gallery (Earth, Europe, Africa and more). Maps made by others are shared at https://cartographyassets.com/asset-category/specific-assets/azgaars-generator. To recreate any other map from its image, use Tools -> Heightmap -> Erase -> Image Converter
 
 ### How can I get an empty map to start with?
 
@@ -34,7 +34,7 @@ Labels are shown and hidden based on zoom bounds defined per label group. Open T
 
 ### How do I force state labels to show the full state name?
 
-The name form is set per label group and no longer in Options, where it used to be the 'stateLabelsMode' setting. Open Tools -> Labels, click on the groups configuration button and set the state group's 'Mode' to 'full'. The default 'auto' uses the full name when it fits the state's area well enough and switches to the short name when it does not, while 'short' always uses the short name. Mode applies to state and province groups only
+Open Tools -> Labels, click the groups configuration button and set the state group's Mode to 'full'. 'Auto' uses the full name only when it fits, 'short' always uses the short one
 
 ### How do I import an image? Can I put an image to create world based on it?
 
@@ -46,7 +46,7 @@ This its because the border of states or provinces follow the border of the cell
 
 ### Why is there no autosave?
 
-There is an autosave. Go to Options -> Interface settings -> Autosave interval and set the interval in minutes (0 disables it). The map is saved to the browser storage, and browser storage can be cleared accidentally, so also save .map file backups to your machine from time to time
+There is an autosave. Go to Options -> Configure -> Advanced -> Autosave interval and set the interval in minutes (0 disables it). The five latest autosaves are kept in the browser storage and listed in the Load menu, where each can be loaded, downloaded as a .map file or removed. Browser storage can be cleared accidentally, so also save .map file backups to your machine from time to time
 
 ### Why is there no undo button?
 
@@ -54,35 +54,67 @@ There is no global undo for the whole map, but undo and redo (Ctrl + Z / Ctrl + 
 
 ### Can I increase the number of cells?
 
-Not on an already generated map directly, but you can rebuild the map with a different points number using the Transform tool: Tools -> Create -> Transform. It recreates the map based on the existing one and tries to keep the details. The Submap tool does the same for a part of the map. Alternatively export the image, set a higher points number and import the image back as a heightmap
+Use Tools -> Create -> Transform: it rebuilds the map with a different points number and tries to keep the details. Submap does the same for a part of the map
+
+### What do the buttons at the bottom of the Options tab do?
+
+Climate sets the map's position on the globe, temperatures and precipitation. Lore sets the map name, calendar and world description. Advanced holds map size, the cell grid, growth rate, autosave and other settings; hover one to see what it does. Reset restores all options to their defaults and reloads the page, so save the map first
+
+### Can I make a map with hexagonal or square cells?
+
+Yes. Open Options -> Advanced (bottom row), pick a Lattice preset such as Hex board, Square board or Isometric board, then generate a new map. It applies to new maps only. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Advanced-options
 
 ### Can I export map data as a text file?
 
-Map data can be exported, but only a little of it can be imported back. Overview editors (Burgs, Rivers, Routes, Markers, States, Military and others) have a download button that saves their table as a .csv file, and the Export menu offers GeoJSON (cells, routes, rivers, markers, zones) and JSON (full, minimal, pack cells, grid cells). The text data you can upload back is burg names (.txt or .csv), namesbases, notes (legends, as a .csv of `type,id,note` rows addressing map objects that exist) and heightmap templates
+Yes. Most overviews in Tools (Burgs, States, Rivers, Markers and others) have a download button that saves the table as .csv. Export also offers GeoJSON for GIS tools and JSON for your own scripts. Only the CSV tables, notes, namesbases, heightmap templates and styles can be uploaded back: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Data-import
+
+### Can I upload states, religions, burgs or other data from a CSV file?
+
+Yes, to update existing entries. In an overview such as Tools -> States or Burgs, download the table as .csv, edit it in a spreadsheet and upload it back with the button next to download. A preview shows every change and anything that won't be applied; press Apply to confirm. Rows are matched by Id, and empty cells keep the current value. Columns per editor: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Data-import
+
+### Can I add new states, burgs or other entries with a CSV upload?
+
+No, an upload only updates existing entries. If an Id is not on the map, nothing is changed and the missing ids are listed. Create the entries in the editor first, download the CSV again to see their ids and fill them in
+
+### Why are some values in my CSV upload skipped?
+
+The upload preview lists each skipped value with the reason. Usually a name that points at another entry (a culture, state or capital) doesn't match exactly, or the column is calculated from the map (cells, area) and can't be uploaded. Names cannot contain " < or >
+
+### Which CSV format does the upload accept?
+
+Only comma-separated files. A spreadsheet in a language with decimal commas may save with semicolons, so choose the comma when saving. Save from Excel as CSV UTF-8 so names with accents survive
 
 ### Can I add new relief icons?
 
-You can add and remove relief icons on the map with the Relief Editor: turn the Relief icons layer on and click on an icon, or use the bulk add and bulk remove brushes. You can also switch between the bundled icon sets. Uploading your own relief icon graphics is not supported
+Yes, add and remove relief icons on the map with the Relief Editor: turn the Relief icons layer on and click on an icon, or use the bulk add and bulk remove brushes. You can also switch between the bundled icon sets (Simple, Colored, Gray, Illustrated and Stickers). To use your own art, see "Can I use my own images as relief icons?"
+
+### Can I use my own images as relief icons?
+
+Yes. In the Relief Editor select an icon and press the plus button in the bottom line to give it any icon, including your own uploaded or linked image. To make a biome generate your icons, open Tools -> Biomes, edit its Relief column ("Add any icon...") and press "Apply and re-place". See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Icons
 
 ### How can I use rulers in a map?
 
-Rulers are managed by the Measurers Editor: Tools -> Measurers (Shift + =). There you can place a linear ruler, an opisometer (curve length), a route opisometer (a curve that sticks to routes) and a planimeter (polygon area). Remove a single measurer from the list in the editor or use the trash button to remove them all
+Open Tools -> Measurers (Shift + =) and pick a ruler, an opisometer (curve length), a route opisometer (follows routes) or a planimeter (area), then draw on the map. Remove them in the same editor and style them in Style -> Rulers
 
 ### Why do lakes appear after editing the heightmap? How do I see where water flows?
 
-Rivers need every land cell to have a lower neighbour to flow to, so on finalization the generator fills closed depressions or turns deep ones into lakes. To see them before that, tick "Show drainage" in the Tools tab while editing the heightmap: every land cell gets an arrow pointing where its water flows, thicker where more cells drain through, and depressions water cannot leave are hatched in black, or hatched in blue when they are deep enough (see the depression depth threshold) to become lakes with water erosion allowed. The view stays on while you paint and updates after each edit, so lower a rim to give a basin an outlet, or raise its floor, until the hatching is gone
+Water must be able to flow to the sea, so when you finish a heightmap edit, closed hollows are filled or turned into lakes. To see them while editing, tick "Show drainage" in the Tools tab of the heightmap editor: arrows show where water flows and hatched areas are hollows. Lower a rim or raise the floor until the hatching is gone
 
 ### How do I change the heightmap on a small scale?
 
 Open Tools -> Heightmap and pick an edit mode, then use the brushes on the top right with a small radius. If the elevation is already right and you only dislike the outline, reshape the cells themselves with the Wrap Tool (Tools -> Create -> Wrap, or Shift + W)
 
+### How do I move or copy an island, a mountain range or any other area?
+
+Open Tools -> Heightmap and pick the Move tool in the brushes on the top right. Drag a rectangle (or Shift + drag a lasso) to select the area, then drag it to the new place; hold Alt to move a copy instead. The area left behind is filled from the land or sea around it, and Feather sets how softly the edge blends in. It moves heights only, so in Risk mode burgs, rivers and labels stay where they are, and each burg keeps a land cell under it
+
 ### How do I change borders on a small scale?
 
-Borders follow cells, so there are two ways to move one. To hand a piece of land to another state, province, culture, religion, biome or zone, open its editor, click the brush button at the bottom and paint over the cells. To keep the same cells but make the border line itself bend differently, use the Wrap Tool (Tools -> Create -> Wrap, or Shift + W)
+To give land to another state, province, culture, religion, biome or zone, open its editor, click the brush button and paint over the cells. To only reshape the border line, use Tools -> Create -> Wrap (Shift + W)
 
 ### How do I make the coastlines more rugged or smoother?
 
-Open Tools -> Coastlines. The Coastline Editor controls how the outline of every island and lake is drawn: how rough the shores are, how deep the bays cut and where the rough stretches fall, with the Smooth, Rocky, Fjords and Skerries presets as starting points. It works on the whole map or on a single feature, so one continent can get fjords while the rest stays gentle; per-feature settings are saved with the map. Only the drawn outline changes, cells, ports and routes stay as they are. To move the coastline itself edit the heightmap, or use the Wrap Tool for small nudges. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Coastline-Editor
+Open Tools -> Coastlines and pick a preset (Smooth, Rocky, Fjords, Skerries) or tune roughness and bays, for the whole map or a single island or lake. It changes only how the shore is drawn; to move the coast itself, edit the heightmap. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Coastline-Editor
 
 ### How do I fine-tune the shape of a coastline, lake shore or border?
 
@@ -94,7 +126,7 @@ You may have pushed cell shapes too far with the Wrap Tool, in which case use it
 
 ### Does time exists?
 
-There is no a thing as time at the moment on the generator. The era and year thing in Options -> Set Lore is just to define time messages on legends of military regiments, battles and similar things with a date on the notes
+There is no a thing as time at the moment on the generator. The era and year thing in Options -> Configure -> Lore is just to define time messages on legends of military regiments, battles and similar things with a date on the notes
 
 ### I have made the menu too big. How to put it normal again?
 
@@ -114,7 +146,7 @@ You need to know the dungeon seed. Create a new marker, and edit the notes. Then
 
 ### How can I cover both ends of my map with ice? Top and bottom
 
-Options -> Configure world -> Change the temperature of the poles. After that, Tools -> regenerate ice
+Options -> Configure -> Climate -> Change the temperature of the poles. After that, Tools -> regenerate ice
 
 ### How can I make mountains taller?
 
@@ -126,7 +158,7 @@ Hover it over, you will see some tips at the bottom on the page
 
 ### How can I remove part of my map to expand my ocean?
 
-Open Tools -> Heightmap. When you click on it, a popup asks whether to use Keep, Risk or Erase mode. Select Risk if you want to keep the other layers (states, burgs, etc.), Keep mode won't let you change the coastline at all. Sink the land with the brushes and finalize the edit. Burgs that end up on water are moved to the closest available land cell and ordinary burgs with no land nearby are removed, but capitals are always preserved, so deal with them (reassign the capital status or remove the state) before sinking their land
+Open Tools -> Heightmap, choose Risk mode (it keeps states, burgs and other data), lower the land with the brushes and finish the edit. Land under a burg is never sunk, so remove or move those burgs first
 
 ### What is burg? What is berg?
 
@@ -134,19 +166,27 @@ Burg is an internal name used for all settlements in the Fantasy Map Generator. 
 
 ### I have issues with the Generator, what should I do?
 
-Search existing issues, then report bugs at https://github.com/Azgaar/Fantasy-Map-Generator/issues/new?template=bug_report.yml. Include the FMG version, browser/OS, steps, expected and actual results, and the affected .map file in a ZIP archive when relevant. In Discord, use /bug when available or ask for help in #fmg-bugs. Bot reports need moderator approval before GitHub submission; ordinary chat and /ask do not file reports. Examples: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Reporting-bugs-and-ideas
+Search the existing issues first, then report at https://github.com/Azgaar/Fantasy-Map-Generator/issues/new?template=bug_report.yml with the FMG version, browser, steps to reproduce and the .map file in a ZIP. On Discord, use /bug or ask in #fmg-bugs. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Reporting-bugs-and-ideas
 
 ### What should a useful bug report look like?
 
-Example wording, not a known current bug: "A burg name reverts after saving and loading. FMG [version], [browser/version], [OS]. Load the attached map, rename Northport to Southport, save to machine, reload and load the saved file. Expected: Southport. Actual: Northport, on every attempt." Include the affected .map file in a ZIP archive, screenshots/error text where relevant, and the closest Theme or Not sure. If practical, mention whether a private window or another browser changes the result
+Say what happened, what you expected and how to repeat it, for example: "Load the attached map, rename Northport to Southport, save and reload: the name is Northport again." Add the FMG version, browser and OS, the .map file in a ZIP and any error text or screenshots
+
+### An Error window opened. What should I do?
+
+It means an operation failed, such as an export or an autosave. Press Copy in the window to put the error details, the FMG version and your browser on the clipboard, then paste them into a bug report on GitHub or in #fmg-bugs on Discord. Save the map first if you can. Mistakes like clicking where a burg can't be placed show as a short red message above the bottom line instead, and need no report
+
+### Where do tooltips and messages show?
+
+Hover a control to see its tooltip next to the pointer. On the map, the line at the bottom of the screen describes what the pointer is over: a burg, a label, or the active layer's value in the cell, such as its biome or height; over nothing to describe, it shows the hint of the tool in use. Results of actions and warnings appear above that line for a few seconds, errors stay until clicked; hover one to keep it, click it to close it. Options -> Interface settings -> Tooltip size scales all of them
 
 ### Does telling the assistant about a bug submit it to GitHub?
 
-No. /ask, mentions, in-app help and ordinary chat only ask for advice. If available, /bug or /idea opens a reporting form; the message menu may also offer Apps -> Report this as a bug or Report this as an idea. A moderator reviews the report before it creates a GitHub issue/discussion or adds details to an existing item. Pending review is not confirmation of submission. Follow the resulting GitHub link. If reporting is unavailable, use the GitHub forms or ask a Discord moderator for help
+No, chatting only gets advice. To file a report on Discord use /bug or /idea, or the message menu's Apps -> Report this as a bug. A moderator reviews it before it reaches GitHub; follow the GitHub link you get. You can also use the GitHub forms directly
 
 ### The map performance is poor, how can I improve it?
 
-Toggle off unnecessary layers. Be mindful of the Relief Icons layer in particular – it’s the most resource-demanding one. Open the Generator in a separate browser window, make it much smaller (about 900 x 560 pixels) and re-generate the map. Then, zoom in to see the map in detail. It will reduce the rending area and drastically improve the performance. When generating maps, set Points number to 10K. Points (cells) number highly affects performance. Toggle off map and element filters. Close all irrelevant browser tabs and applications. Use a leading edge browser (fresh versions on Chrome or Edge). Firefox is reported to be slower. Set the 'Performance' preset in the Options tab to 'Speed', or open its settings and set 'Redraw on zoom' to 'After zoom' to redraw labels, icons and relief once per gesture instead of on every frame
+Turn off layers you don't need, especially Relief icons. Set the Performance preset in the Options tab to Speed. Generate maps with fewer points, such as 10K. Use a recent Chrome or Edge and close other heavy tabs. A smaller browser window also renders faster
 
 ### Who owns the maps created?
 
@@ -154,11 +194,23 @@ You. The Generator is licensed under MIT license and derivative works such as ma
 
 ### My saved map is not working properly. What should I do?
 
-If there is no version conflict, use https://github.com/Azgaar/Fantasy-Map-Generator/issues/new?template=bug_report.yml and attach the affected .map file in a ZIP archive, the exact error, and the versions used to save and load it. Compatible maps from v0.70.0 onward are checked and auto-updated when loaded. Older maps are considered ancient and require the matching old version of the Generator, there is no way to update them. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Reporting-bugs-and-ideas for reporting help
+Maps saved since v0.70.0 are updated automatically on load; older ones need the matching old version of the Generator. If a newer map fails, report it at https://github.com/Azgaar/Fantasy-Map-Generator/issues/new?template=bug_report.yml with the .map file in a ZIP, the exact error and the versions used to save and load it
 
 ### Can I export a created map?
 
-Sure, there are a number of available options. Save to machine: .map file that can be directly loaded back to the Generator. Save to Dropbox: the same file stored in your cloud. Save to storage: map data is saved to the browser's internal database and can be loaded on page refresh; bear in mind that saving to the machine is safer since browser storage can be accidentally cleared. Export .svg: save a full map as a scalable vector image, you can open the file in a browser or edit it in a vector graphics editor. Export .png or .jpeg: save the currently displayed map fragment as a raster image, up to 8x resolution. Export to tiles as .zip: split the map into .png chunks and save them as a single archive, it allows to save giant raster images once chunks are combined. Export to GeoJSON: save cells, routes, rivers, markers or zones to be used in GIS software. Export to JSON: save the raw map data (full, minimal, pack cells or grid cells) for your own tooling
+Yes. Open the menu (Tab) and click Export at the bottom. Pick .svg for the full map as a vector image, .png or .jpeg for the current view (up to 8x resolution), tiles for a ZIP of image chunks, or GeoJSON and JSON for data. To keep an editable copy, use Save instead, which makes a .map file
+
+### Can I export a PNG with a transparent background?
+
+Not directly: image exports always include the ocean. Export .svg, open it in a vector editor such as Inkscape, delete the `ocean` group and export a PNG from there
+
+### Can I choose where the map file is saved?
+
+Yes, in Chrome and Edge: Save to machine (Ctrl + S) asks for a name and location and creates a new file each time. To overwrite the last saved file, press Ctrl + Shift + S. Firefox and Safari save to the browser's download folder
+
+### Can I share a map that others can view but not edit?
+
+Yes. Tick View-only at the bottom of the Save dialog and save to machine or Dropbox. The map then opens for browsing only: layers, zoom, search, notes and export work, editing doesn't. It is not a protection, as the file can still be edited by hand
 
 ### How can I open a saved .gz or .map file?
 
@@ -170,15 +222,19 @@ Open the generator, click on Load and select the file. Or just drag and drop the
 
 ### Can I use the Generator offline?
 
-Yes, you can with some limitations. The easiest way is the desktop app: download the installer for Windows, macOS or Linux from https://github.com/Azgaar/Fantasy-Map-Generator/releases, it works offline out of the box. The web version can be installed as a PWA: make sure you open the App when you have a connection so that all required files can be cached on your machine, after that the PWA should work offline. Another option is to run the tool locally from the source code, but it requires a build step: install Node.js 24 or newer, then run `npm install` and `npm run dev`, see the Run FMG locally wiki page. Please note that assets loaded from external URLs, like alternative Fonts or Styles, are not available offline
+Yes. Install the desktop app from https://github.com/Azgaar/Fantasy-Map-Generator/releases, which works offline. Or install the web version as a PWA (the Install button in Chrome's address bar) and open it once online so it gets cached. External fonts and styles still need a connection
 
 ### Is there a desktop version?
 
-Yes. Since v1.149 there is a desktop app built on Electron, with installers for Windows (.exe), macOS (.dmg, Apple Silicon and Intel) and Linux (AppImage and .deb) attached to every release at https://github.com/Azgaar/Fantasy-Map-Generator/releases. It's the same Generator running in its own window, works offline and checks GitHub for updates (Windows and AppImage builds install updates themselves, the others open the download page). The builds are not code-signed yet, so the system warns about an unknown developer on the first launch: on macOS right-click the app -> Open -> Open, on Windows click More info -> Run anyway. Nix users can run `nix run github:Azgaar/Fantasy-Map-Generator` instead, see the Install with Nix wiki page: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Install-with-Nix. If you prefer not to install anything, the web app can still be installed as a PWA: Chromium-based browsers (Chrome, Edge, etc.) offer an 'Install' button in the address bar, alternatively use Chrome menu -> Cast, save and share -> Install page as app
+Yes, for Windows, macOS and Linux: download the installer from https://github.com/Azgaar/Fantasy-Map-Generator/releases. It's the same Generator in its own window, works offline and checks for updates. Without installing anything, Chrome and Edge can install the web app with the Install button in the address bar
+
+### Why does the desktop app warn about an unknown developer?
+
+The builds are not code-signed yet, so the system warns on the first launch. On macOS right-click the app -> Open -> Open, on Windows click More info -> Run anyway
 
 ### Which browsers are supported?
 
-The Generator targets modern browsers. Chromium-based browsers (Chrome, Edge, Opera, etc.) are the primary tested environment, the tool is developed in Chrome, so it has the best support. Firefox and other browsers work, but may be slower or differ in some features. Outdated browsers like Internet Explorer are not supported. If you find a reproducible problem in a specific browser, please report it
+Chrome, Edge and other Chromium browsers work best, as the tool is developed in Chrome. Firefox and others work but may be slower. Old browsers like Internet Explorer are not supported
 
 ### Can I use the Generator on mobile?
 
@@ -186,7 +242,7 @@ You can, but I doubt you will enjoy the experience. The Generator GUI is not sui
 
 ### What about non-English localization?
 
-Localization is planned, but not ready from the coding side. Preparation can take a lot of time as it's not a current priority. As for now, open Options and click on the 'Init Google Translate' button in the Language row, then select a language. It's machine translation and it can break some of the page functionality; use the reset icon or refresh the page to get back to English. There is also a community-made Chinese localization at https://www.8desk.top
+The interface is translated into several languages; change it in Options -> Interface settings -> Language. Generated names and notes stay in English. The Assistant and the docs use English button names, so look for a control in the same place rather than by its name
 
 ### What does Azgaar mean?
 
@@ -194,7 +250,7 @@ It's a nickname of the Generator creator, it has no meaning. The full name of th
 
 ### How can I help to improve the Generator?
 
-Use it, report bugs through https://github.com/Azgaar/Fantasy-Map-Generator/issues/new?template=bug_report.yml, and suggest or upvote ideas at https://github.com/Azgaar/Fantasy-Map-Generator/discussions/categories/ideas. Reporting examples and Discord options: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Reporting-bugs-and-ideas. Share the Generator link within your community. We also accept donations on Patreon (https://www.patreon.com/azgaar)
+Use it, report bugs at https://github.com/Azgaar/Fantasy-Map-Generator/issues/new?template=bug_report.yml, suggest or upvote ideas at https://github.com/Azgaar/Fantasy-Map-Generator/discussions/categories/ideas, share the Generator with your community, or support it on Patreon: https://www.patreon.com/azgaar
 
 ### What is the team behind the project?
 
@@ -210,7 +266,7 @@ Yes, we have a dedicated Discord server and Reddit community. Both have a very a
 
 ### Can I underline at the name of the capitals?
 
-You cannot using the UI, but if you are comfortable with dev tools, you can amend the svg part directly. Open the console (F12) and run: `d3.select('#labels-capital').style('text-decoration', 'underline')`. Use another burg group name instead of `capital` if needed. The change may be lost when labels are re-rendered
+You cannot using the UI, but if you are comfortable with dev tools, you can amend the svg part directly. Open the console (F12) and run: `document.querySelector('#labels-capital').style.textDecoration = 'underline'`. Use another burg group name instead of `capital` if needed. The change may be lost when labels are re-rendered
 
 ### I have a height map but it doesn’t work in Roblox Studio. How do I get the map on Roblox?
 
@@ -234,7 +290,7 @@ To make your map cover more distance, go to Tools -> Units and increase the '1 m
 
 ### How do you encourage countries to grow land territory first before expanding across the sea?
 
-Open the States Editor and set the state type to Nomadic: nomads have a huge sea and lake crossing penalty. Then open the regeneration menu (cog button) in the same editor and click on 'Recalculate states'. The type is inherited from the state's culture on generation, so you may want to change the culture type in the Cultures Editor as well
+Open the States Overview and set the state type to Nomadic: nomads have a huge sea and lake crossing penalty. Then open the regeneration menu (cog button) in the same dialog and click on 'Recalculate states'. The type is inherited from the state's culture on generation, so you may want to change the culture type in the Cultures Editor as well
 
 ### What is Azgaar's Fantasy Map Generator?
 
@@ -242,7 +298,7 @@ Fantasy Map Generator (FMG) is a free tool that procedurally generates highly cu
 
 ### How can I use the application / website?
 
-You can create and customize your map. Here're the ways you can use the tool: 1. Exploration - click on the "New map!" button to get a random map. Open the "Layers" tab (press Tab) and select a desired layers preset. Zoom in and explore the generated world. 2. Tuning - go to "Options", change the default settings like map template and states number and generate a new map to better fit your needs. 3. Customization - open the "Tools" tab, select one of the available editors and change the map in any desired way. 4. Controlled generation - open the "Tools" tab, then click on Heightmap and select an Erase mode. Click on Template editor and create your own heightmap template. Apply the template to see the result. 5. Conversion - if you already have a map image and want to re-create it in a generator, open the Image converter (the button next to Template editor), load the image and fine-tune the conversion into a heightmap. Then edit the map using the provided tools. 6. Drawing - use the Paint brushes to draw a map from scratch. It may takes a lot of time, so I would recommend you to follow the Controlled generation approach to get a basic landmass and then use Paint brushes for a fine-tuning
+Press New map! for a random world and explore it with the presets in the Layers tab. Change Options (template, number of states and so on) and generate again to get closer to what you want. Then edit anything with the editors in the Tools tab. To shape your own continents, use Tools -> Heightmap: erase the land and paint it, apply a template, or convert an image. New here? Try the Quick Start Tutorial: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Quick-Start-Tutorial
 
 ### I'm new to the tool, is there a video tutorial?
 
@@ -256,25 +312,53 @@ You can ask questions here or go to our Discord server. If you want a basic guid
 
 We have a Reddit community on https://www.reddit.com/r/FantasyMapGenerator
 
+### Where is the history of my map: its wars, battles and treaties?
+
+Open Tools -> Chronicle. It lists every war, battle, alliance and vassalage and the events you write yourself in order of time, searchable by name or #tag and filterable by type and state. Wars begin and end with the Enemy relation of their states, battles you apply in the Battle Simulator are kept there with their day and time (states not at war get a war of that year for them), and independence, mergers, ceded provinces and moved capitals write themselves down. Click the pencil of an event to edit its name, dates (down to the day and time), sides and tags in the Chronicle Record Editor, or its book to write its note. Add your own with the plus button and set its Type (event, war, battle, alliance or vassalage) in its record. Years before the era read like 45 BWE (45 before Winter Era). It replaced the Relations history: an older map keeps that text as one event named Relations history
+
+### Can I watch a battle again after applying it?
+
+Yes. Open Tools -> Chronicle (a war's battles are under its arrow), or click the battle in the battles list of a regiment in its editor, which opens the Chronicle on it. The play button of its row, or of its record, opens it in the Battle Simulator to replay it from its start and export it as an animation or a report. Only battles have the button, and it is active only for those you played: battles you wrote by hand have no replay. The pencil opens its record, where the Summary button shows its result again. Watching changes nothing on the map. If the ground, the units or the rules changed since, the battle may play out otherwise; the screen says so and the recorded result stands
+
 ### Can I create a battle between armies?
 
-You can use Battle Simulator. It allows to simulate battles between two or more regiments. It works based on units power parameter that can be set in the Military units editor. To start a battle select a regiment, click on the Attack foreign regiment button and then click on another regiment to attack it. You cannot attack regiments of the same state as the selected regiment or regiments without any forces. It does not matter where attacked regiment is located and whether it's reachable or not - attacker regiment will be moved straight to the selected one
+Yes, with the Battle Simulator. Click a regiment, press Attack foreign regiment and click a regiment of another state: the attacker moves to it and the battle opens. The attack, defense, speed, range and morale of the units, set in the Military units editor, decide how they fight. The battle is played on a battle plan drawn from the map around it: troops move, shoot and fight by themselves, and the ground, flanks, morale and energy matter: slopes slow troops and weaken their footing, cliffs on rugged ground bar the way but for gaps and gullies, shooters reach further from above, and troops tire by marching and fighting and recover at rest. The weather button sets clear sky, rain, heavy rain, snow or fog, and mud, ice and heat: rain, snow and fog shorten how far troops see and so how far they shoot, rain and snow weaken shots, mud slows troops off the roads, ice slows them and lets them cross frozen rivers anywhere, and heat tires them twice as fast. Each side has a die, rolled once as the battle opens: fortune makes its blows weaker or stronger, from ×0.5 to ×1.5 by default, so the stronger army does not always win; Configure Battle sets how much it weighs, 0 for no dice. A battle starts at an hour of the day, mostly by day; click the clock before the start to change it: at night troops see a foe only some 120 m off, carry torches, and ambushers and stormers get closer unseen. Space starts and pauses it; paused, regiments can be added, a side given another order or battalions commanded. Zoom with the wheel and drag with the right mouse button to look round. The cog opens Configure Battle: what is drawn, side colors, the events it pauses at, the simulation numbers, and the export as a GIF, an animated SVG or a battle report page with keyframes
+
+### Can troops dig in or build field works in a battle?
+
+Yes. A side that holds its ground builds works before its first line: wagons (against a foe strong in riders and shooters; each stretch built in 80 seconds by a battalion that comes up to it; a line turned back at its ends to a half circle, closed behind the army against a foe strong in riders, or a full ring in a Wagenburg), a ditch (8 minutes, against foot) or stakes (2 minutes, when there is no time for more). Its general orders it himself when there is time, and the order shows as Fortify; you can also give the Fortify order by hand from the side's actions. A stretch counts only once it is finished. Riders cannot cross stakes or wagons nor fight over them, nobody of the foe crosses wagons, a ditch slows everybody astride it to a ford's pace, and only wagons shelter: blows and shots over them are half as hard; a charge over any work has no impetus. Works shelter only from the front, a side's own works never hinder it but for a ditch, and every engine in range knocks down a stretch of wagons a round: a general with engines stands off till they have knocked two gaps, then goes in by them. In a field battle either side may build, in a siege the besiegers, in a landing the defenders. Before the start the Dug in checkbox in a side's actions starts it behind finished works; besiegers ringing a burg in and defenders ready at the shore of a landing are dug in by default
+
+### How big is a battle and how long does it last?
+
+The battle plan is in real lengths: a battalion stands a metre a man across five ranks, 60 m wide for 300 men, and the plan is about 23 battalion fronts wide, 1.4 × 0.8 km for battalions of 300 and up to 4.5 km wide for the biggest battles; burgs are at true size, about 100 m² a dweller (1.6 km across for 20,000 people), and a siege plan takes in the whole burg and the land round it as far as the besiegers stand off the walls, out of the garrison's bowshot. The screen shows the field's size and a scale bar in the map's units. A step of the battle is 8 seconds and a round 48 seconds: the clock under the plan and the battle log show the time of day. Units march at their real speed, 4.3 km/h on foot and 12.6 km/h mounted by default, and charge at three times it for the last 30 to 85 m; bows shoot about 160 m, artillery 380 m. A battle of the default size takes some 20 minutes, a big one about an hour. The speed buttons play it 25 to 200 times as fast as real time. Speeds are set in km/h and ranges in metres in the Military units editor
 
 ### How can I upload a new icon for cities?
 
-Custom burg icons cannot be uploaded, but every burg group can use one of the bundled symbol sets: select the group in Style -> Burg Icons and pick an icon from the Atlas, Watabou or Illustrated sets; ports get a separate anchor or harbor symbol in Style -> Burg Anchors. Custom images are supported for Markers and for Military regiments: the Select Icon dialog accepts any emoji, an image URL or an image file uploaded from your machine
+Open Style -> Icons, select the burg group (city, town and so on) and click its icon. Pick a bundled icon or emoji, or open Custom to upload or link your own image. All burgs of the group use it. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Icons
+
+### How do I use my own images as icons?
+
+Click any icon to open the icon picker (burg groups, goods, markers, regiments, relief and so on), open Custom and upload an image (SVG up to 200 kB, or PNG, JPEG or WebP up to 2 MB) or paste a link. Uploading is safer: a linked icon disappears if its site removes the image. Replace swaps the picture everywhere it is used. Guide: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Icons
+
+### Where are custom icons stored? Will they be lost?
+
+They are saved in the .map file, so they travel with the map. The browser also keeps them for your next new maps. Linked icons show only while their website is reachable
+
+### Why is my linked icon missing in the PNG export or on another computer?
+
+A linked icon is loaded from its website each time, so it is missing offline, when the site removes the image or when the site blocks other pages from using it, which also drops it from PNG exports. Upload the image instead: select the icon in the picker's Custom list, press Replace and upload the file
 
 ### How can I create a new country?
 
-To create a new country open the States editor: Go to "Tools" -> "States". Look for a button to add a new state at the bottom of State Editor. Click on it and then click on a map to place a new state there. You can adjust the borders of your country using the States editor brush tool
+To create a new country open the States Overview: Go to "Tools" -> "States". Look for a button to add a new state at the bottom of the States Overview. Click on it and then click on a map to place a new state there. You can adjust the borders of your country using the States Overview brush tool
 
 ### How can I invade one country to another?
 
-You could represent an invasion or conquest manually by following these steps: Go to Tools -> States. Use the brush tool to "paint" the territory of the invading country over the invaded country's land. This would effectively expand the borders of the invading nation. You might need to adjust other elements like cultures, religions, or burgs to reflect the changes caused by the invasion. You could use the Markers tool (Tools -> Markers) to add custom markers representing battles or significant events of the invasion
+Open Tools -> States, click the brush button and paint the invader's state over the conquered land. To mark the war, set the states as Enemy in the Diplomacy editor: the war is then kept in the Chronicle (Tools -> Chronicle), where you can date it, write its note and add its battles
 
 ### I would like to use my own list of names for States, Provinces, and Burgs. How can I do it?
 
-You can create your own namebases in the corresponding tool, and select them when you place custom cultures and states
+Create a namesbase in Tools -> Namesbase (or upload a .txt list) and assign it to a culture in the Cultures Editor; new names for that culture come from it. To rename existing entries in bulk, download the overview table as .csv, edit the names and upload it back. A renamed place loses its old meaning; to give it a new one, edit its Meaning cell too, such as "owner-generic: ~Eadric, town"
 
 ### Is it possible to use the map generator to create a fantasy map based on an actual city map?
 
@@ -290,15 +374,19 @@ You can use custom namesbases: create them one by one in Tools -> Namesbase and 
 
 ### Can I share my map with my players so that its still interactive?
 
-There's no 'View Only' mode, but you can share your .map file with them and they can open it in Azgaar's FMG. They'll be able to edit it, so keep a copy for yourself. You can also embed the map into a web page, see the guide: https://sites.google.com/view/fantasy-map-generator-embedded/home
+Send them the .map file; they open it in the Generator and can explore layers, search and notes. Tick View-only in the Save dialog if they shouldn't edit it. You can also embed the map in a web page: https://sites.google.com/view/fantasy-map-generator-embedded/home
 
 ### What are the culture types?
 
-Each culture gets a type assigned on generation. The type defines how the culture will grow and what territories it will get, but also serves world-building needs. Nomadic cultures are generated in hot desert, cold desert or grassland cells with height less than 70 points. Highland cultures are generated in cells where height is over 50 points. Lake cultures are generated in cells around lakes that are over 5 cells in size. Naval cultures have a chance of being generated in coastal cells; the chance is slightly higher if the cell is next to an ocean (as opposed to a lake), and significantly higher if the cell is on an island. River cultures are generated in cells with a river of over 100 flux points. Hunting cultures are generated in cells that are more than two cells away from a coast where the biome is Savanna, Tropical rainforest, Temperate rainforest, Taiga, Tundra or Wetland. A culture is set to be generic when its spawn location is ineligible for any other culture type, or, in the case of the Naval type, failed a random probability check. Culture spread is a competitive system, where each culture tries to get more cells considering the cost of it. Culture type is crucial in defining cell 'cost' and the way the culture will spread
+Generic, Naval, Lake, Highland, River, Nomadic and Hunting. The type comes from where the culture starts: Nomadic in deserts and grasslands, Highland in mountains, Lake by big lakes, Naval on coasts and islands, River along big rivers, Hunting in forests, tundra and wetlands, Generic elsewhere. It decides which land the culture spreads into easily. Change it in Tools -> Cultures
+
+### What is culture ancestry and how does it work?
+
+An optional label such as Elfish, Dwarven or Human, set in Tools -> Cultures. It shows next to the culture name in tooltips, and cultures with the same ancestry share a Folk religion when religions are generated
 
 ### Is there a way to generate a map from an image? How can I convert image into a map?
 
-Yes, there is a way to generate a map from an image using the Image Converter. The image should ideally be a heightmap, where lighter areas represent higher elevations and darker areas represent lower elevations. Go to Tools -> Heightmap. Click on Erase. Look for the "Image Converter" option. Once clicked, you'll be prompted to select an image file from your computer. After importing, you may have options to adjust how the image is interpreted: for each color of image you need to assign a height value. It can be done automatically via the converter tool, but ofter requires manual fine-tuning. Once you're satisfied with the settings, confirm the conversion. The generator will create a new map based on your imported image. After generation, you can use the regular FMG tools to adjust terrain, add features, etc.
+Use the Image Converter: Tools -> Heightmap -> Erase -> Image Converter. Load an image, ideally a grayscale heightmap where lighter means higher, assign heights to its colors (auto-assign helps) and confirm. Then edit the new map with the usual tools
 
 ### Is there a way to take a very basic heightmap and apply some template to it in order to achieve better feature placement than I can do by hand?
 
@@ -314,7 +402,7 @@ Population depends mainly on by area / biome, but there are other factors as wel
 
 ### Is there a way that I can add a lake to a landmass without resetting all the rivers and stuff?
 
-Not really. Lakes are derived from the heightmap, so a new lake requires a heightmap edit: Tools -> Heightmap -> Risk mode keeps most of the data, but rivers and lakes are recalculated on edit completion, so manual river edits will be lost
+A lake needs a heightmap edit: Tools -> Heightmap in Risk mode keeps most data. With 'Allow water erosion' on, rivers are regenerated when you finish, so lock the rivers you want to keep first (the lock button in Tools -> Rivers)
 
 ### I have issues with download. The button disappeared after I clicked it. Even though I didnt download the app
 
@@ -322,7 +410,7 @@ The browser's Install button only appears until the PWA is installed, check your
 
 ### Is there an app?
 
-There is a desktop app for Windows, macOS and Linux, download the installer from https://github.com/Azgaar/Fantasy-Map-Generator/releases. There is no mobile app. The web version can also be installed as a PWA (Chrome and other Chromium browsers offer the Install button, or use Chrome menu -> Cast, save and share -> Install page as app), it runs in its own window and works offline once cached
+Yes, a desktop app for Windows, macOS and Linux: https://github.com/Azgaar/Fantasy-Map-Generator/releases. There is no mobile app. Chrome and Edge can also install the web version with the Install button in the address bar
 
 ### I want to move the point at which the ice caps start further away from the equator, but I don't want to change my biomes. Any ideas?
 
@@ -330,7 +418,31 @@ The Ice layer is generated from temperature with a fixed threshold, so the start
 
 ### How can I regenerate name of a particular state?
 
-Go to Tools -> edit States. Click the State name, you'll see 2 buttons, a refresh icon and a book icon, click the book icon to re-roll the name using the namesbase of its culture: click the refresh icon if you just want a random name
+Go to Tools -> edit States and click the state's name. In the name editor, the book button (Generate culture-specific name) coins a new name in the namesbase of the state's culture, and the globe button (Generate random name) does the same in any namesbase in use on the map
+
+### What does the Meaning line under a name mean?
+
+Burgs, states, provinces, rivers, lakes, islands and seas are named in two steps. The generator first decides what the name means from what is at the place, such as Birch Town for a town by a birch forest or Eadric's Farm for a farm founded by Eadric. Then the namesbase of the culture says it in its language: Birkton in English, Berezin in Ruthenian. The Name Editor, opened by the pencil beside a name, shows that meaning and lets you change it, or write your own, such as "Where the dragon fell", with Custom in the Meaning list; Proper (no meaning) leaves a name without one. The name and the meaning are stored apart, so a name you type is never overwritten and may say something other than its meaning. Seas belong to no culture: their meaning is a describing word such as Misty, said in English. Routes, markers and religions have no meanings. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Names
+
+### Can I see a name in another language?
+
+Yes. Open the Name Editor: the pencil beside the name in a burg, river, lake or route editor, or a click on the name of a state, province or feature in its table. It is also where a name is typed. Select a namesbase in Name base: it shows how the people of that base would say the name, and the check mark takes it. The crossed arrows then say its meaning in the words of that base instead
+
+### I renamed a river. Why does the Generator offer to rename burgs?
+
+Burgs named after the river, such as Exmouth on the Exe, say its name. When you rename a river, lake, burg, state or province in the Name Editor, the places named after it are offered the new name: the burgs on the river or lake, a New Barton beside Barton, the colonies named after a land. Press Rename to take the new names, or Cancel to keep the old ones. A place whose name you typed yourself is not offered one.
+
+### Can I turn off semantic names and get the old names back?
+
+Yes. In Options, set Names to Generated: places get plain names made by the namesbase's Markov chain, as before v1.160.0, and states get a generated root with the base's land suffix, such as Frankia. Picked takes burg, island, river and lake names from the namesbase lists as they are written and generates more once a list runs out. Semantic, the default, gives names with meanings. The setting is saved with the map and kept for new maps. It applies to names given from then on: generate a new map, or regenerate names with the arrows next to the namesbase in Tools -> Cultures or in the Burgs overview
+
+### Why don't the names of my own namesbase mean what the Meaning says?
+
+Every built-in namesbase has its words written: the real-world ones their real place-name words, so New Town is Neuhausen in German, Neuvy in French and Mji Mpya in Swahili; Human Generic builds on English with high-fantasy words, such as Black Keep, Aldric's Watch and Greyhaven. The fantasy bases (Sindarin, Quenya, Dark Elven, Dwarven, Giant, Orc, Goblin, Dovahzul, Valyrian, Dothraki, Arachnid, Serpents, Gnome, Infernal, Celestial) have words of their own invented tongues for the common concepts, so a Sindarin Calenost means green city and a Dwarven Azgalgathol iron fort. Robotic names places with codes in capitals, such as SDC-23-L, and states with abbreviations, such as KZD-NET (land of KZD); other peoples keep its codes as they are. Sindarin was called Elven before and Dovahzul Draconic: both now hold the words of the tongue they are named after. The description in Tools -> Namesbase says what each base is made of. A namesbase you add has no words yet: it says a meaning with endings and words found in its own list of place names, so the names sound right but mean nothing to a speaker. A concept a built-in base has no word for is said the same way. The meaning is still kept, and a base gets real words once someone writes its Lexicon tab in Tools -> Namesbase. How to write one: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Names
+
+### How do I create my own namesbase?
+
+Open Tools -> Namesbase and press Add. Name the base and replace the example list of places on the Names tab with a few hundred real place names, commas between; set the lengths beside the list to the range of those names and add male and female names below. Press Analyze to check the list. Then in Tools -> Cultures pick the base for a culture and click the arrows next to it to rename its burgs. The names will sound like the language; writing the Lexicon tab makes them mean something too. Your namesbases are saved with the map and new maps start with them; to use one in another saved map, download it and upload it there. To change a built-in namesbase, edit a copy: a changed built-in one gets no updates. Guide: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Names
 
 ### How to create landmass on an already generated map?
 
@@ -338,7 +450,39 @@ Open Heightmap editor in Erase or Risk mode and then add the new land using the 
 
 ### Is there a way to add a new military unit type without removing my hand placed regiments?
 
-Not without a recalculation. Unit types are edited in Tools -> Military -> Edit Military Units, and applying the changes recalculates forces and regenerates regiments for all states. You can add and edit individual regiments manually in the Regiments Overview, but the unit types list cannot be changed without regenerating the forces
+Yes. Unit types are edited in Tools -> Military -> Edit Military Units. Applying the changes keeps the regiments: a renamed unit keeps its troops, a removed unit's troops are disbanded, and a change of icon, crew or power applies at once. For a new unit, or one whose share, type, limits, goods or separate flag changed, a dialog offers to update just those units (their troops join the nearest regiments, which keep their names, places and other troops), regenerate all regiments from scratch, or keep the current troops. To recalculate one state's forces, select the state in the Regiments Overview and click Recalculate
+
+### What do a military unit's goods do?
+
+They equip it. Each unit in Tools -> Military -> Edit Military Units lists goods, such as arms for infantry or horses, camels and tack for cavalry. Once the economy has run, a state fields a unit only as far as its goods can equip it. The remaining conscripts are not lost: they are raised as levies, so the army keeps its size but is weaker. A unit with no goods is always fully equipped. If no unit has the levies type, unequipped conscripts are not raised at all
+
+### Does a unit need all of its goods, or any of them?
+
+Any of them, and they add up. Cavalry listing horses, camels and tack is equipped by horses alone, and a state with some of each sums them
+
+### Do units share goods, or does each unit get them separately?
+
+They share. A good several units list is split between them by their troops: infantry and archers both use arms, so a state with enough arms for half of them equips half of each. Goods are not unlimited per unit
+
+### Does the state have to produce the goods, or just have them?
+
+Just have them. What counts is what the state consumes: what its townspeople and rural people buy or keep from their own output, and what the state buys with its budget. Imports count, so a state that makes no arms but buys them is equipped. Exports do not count, so a state that sells all its arms abroad is not
+
+### Does the army use up the goods?
+
+No. The army only reads what the state consumes, it does not buy goods of its own, so the economy is the same with or without it. Troops are paid for separately, from the state's military spending
+
+### How many troops does one unit of a good equip?
+
+One unit a day equips 365 troops × the good's military coverage, shown in its Demand Coverage in the Goods editor. Arms have coverage 2, so one unit of arms a day equips 730 troops. Horses have 0.9, so 4 horses a day equip about 1 300 cavalry. This holds at the default population rate of 1 000 people per point; troops scale with the rate
+
+### How much is a unit of a good? If a burg makes 3 arms a day, is that 3 swords or 300?
+
+Neither exactly: a unit is an abstract lot, not a set number of items. Only the ratios between goods matter (their prices, what they cover, how far they travel, how common they are), so think of beer and cloth by the cartload, and jewelry and boats by the piece. For the army, one unit of a good a day keeps 365 troops × its military coverage equipped, so 3 arms a day equip about 2 200 troops
+
+### Why is my army mostly levies?
+
+The state does not consume enough of its units' goods, such as arms, horses, artillery, gunpowder or boats, to equip them. To field fewer levies, remove goods from a unit in Tools -> Military -> Edit Military Units. Equipment is worked out when troops are raised, so after regenerating the economy, recalculate the military in the Regiments Overview to equip them from the new economy
 
 ### Is there any way I can, after making a map, select a specific state and only work on that state as a seperate map?
 
@@ -347,6 +491,10 @@ No, but you could visually fog the other states by pinning the State you want on
 ### How to increase the map size?
 
 Map size in pixels is irrelevant, the detail is assigned by the points number: the more points, the more detail. If you mean the size of the map in km or miles, go to Tools -> Units and increase the '1 map pixel' distance scale. To change the number of cells on an existing map use the Transform tool
+
+### Can I change the size or aspect ratio of an existing map?
+
+Yes, set the new width and height in the Transform tool (Tools -> Create -> Transform). The current map stays in the center at the same scale: the added space becomes sea, and whatever falls outside a smaller frame is cut off. The points number is kept, so a larger frame makes the cells larger; raise Points by about the same factor as the area grows to keep the details
 
 ### Is there any way to remove capitals for states?
 
@@ -362,15 +510,15 @@ No, fog edges cannot be made blurry
 
 ### Is there a way to change the dimensions of the map?
 
-Go to Tools -> Units and change the '1 map pixel' distance scale. To change how much of the world the map covers, use Map size in Options -> Configure World
+Go to Tools -> Units and change the '1 map pixel' distance scale. To change how much of the world the map covers, use Map size in Options -> Configure -> Climate
 
 ### How to merge provinces?
 
-Open the Provinces Editor and click the 'Annex provinces' button (crown icon) at the dialog bottom. Click the province that absorbs the others on the map, then click the provinces to annex; hold Shift to keep annexing several. A confirmation lists what will be merged, so a mis-click can be cancelled. To pick from a list instead, filter by the state the provinces belong to and use the 'Merge several provinces into one' button. Provinces of different states cannot be merged, reassign them in the States Editor first. Alternatively remove a province and repaint its territory to another one with the Paint brush
+Open Tools -> Provinces, click Annex provinces (crown icon), click the province that absorbs the others, then click the ones to merge (hold Shift for several). Only provinces of the same state can be merged
 
 ### Can you colour in the relief icons?
 
-You cannot change the colors of individual icons, but you can make them semi-transparent and color what is below. There are also four icon sets to choose from - Simple, Colored, Gray and Illustrated - select the set in Style -> Relief Icons or in the Relief Editor
+Not per icon. Style -> Relief sets the outline color and opacity of all relief icons and switches between the Simple, Colored, Gray, Illustrated and Stickers sets. For your own colors, use your own art as custom icons: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Icons
 
 ### My landmass color turned transparent (so it shows the ocean) and i don't know how can i do it back
 
@@ -382,11 +530,11 @@ You need to change the namesbase of the culture where you're spawning states and
 
 ### Hi, where is the right place to suggest new features?
 
-Search and upvote existing ideas at https://github.com/Azgaar/Fantasy-Map-Generator/discussions/categories/ideas, or submit one at https://github.com/Azgaar/Fantasy-Map-Generator/discussions/new?category=ideas. Describe the problem, proposed behavior and an example use case. In Discord, use /idea when available or discuss it in #fmg-suggestions; bot reports need moderator approval before GitHub submission. Development is tracked at https://github.com/users/Azgaar/projects/3
+Search and upvote ideas at https://github.com/Azgaar/Fantasy-Map-Generator/discussions/categories/ideas, or post a new one there with the problem and how you'd use the feature. On Discord, use /idea or #fmg-suggestions
 
 ### What should a useful feature suggestion look like?
 
-Example: "Group journeys by campaign in the Journeys Overview. I run two campaigns on one map and currently prefix journey names; selecting Northern campaign would show only that group's journeys." Search existing ideas and issues first, choose a Theme or Not sure, and explain your use case. Votes help maintainers understand demand but do not guarantee implementation or a release date. If an idea already links to an issue, follow that issue rather than filing a duplicate
+Describe the problem and how you'd use the feature, for example: "Group journeys by campaign. I run two campaigns on one map, and filtering by campaign would show only its journeys." Search existing ideas first and upvote instead of duplicating
 
 ### Can I speak with a real human?
 
@@ -398,11 +546,11 @@ I'm just an AI bot who can help you with the tool
 
 ### Can I create a lake?
 
-To create a lake go to Tools -> Heightmap -> Risk or Erase and then depress the region to be below the sea level. Then complete the edit and it will create a lake there. There is no other way to do it. Once the lake exists you can rename it and change its subtype (freshwater, salt, dry, sinkhole, frozen, lava) in the Lake Editor or in the Features Overview (Tools -> Features)
+Open Tools -> Heightmap in Risk mode, lower an area below sea level and finish the edit: it becomes a lake. Then rename it or change its type (freshwater, salt, frozen and so on) in the Lake Editor
 
 ### How do I set up the map maker in offline mode / not using a web browser, but its own app?
 
-Download the desktop app: installers for Windows, macOS and Linux are attached to each release at https://github.com/Azgaar/Fantasy-Map-Generator/releases. It's the same Generator packaged as an Electron app, it runs in its own window and works offline. Alternatively install the web version as a PWA: use the Install button offered by Chromium-based browsers, or Chrome menu -> Cast, save and share -> Install page as app, and open it once online so the files get cached. In both cases assets loaded from external URLs, like alternative fonts or textures, still need a connection
+Install the desktop app from https://github.com/Azgaar/Fantasy-Map-Generator/releases: it runs in its own window and works offline. Or, in Chrome or Edge, install the web version with the Install button in the address bar and open it once online
 
 ### Is there a licensing agreement for things generated by the tool?
 
@@ -410,11 +558,11 @@ The tool and created maps are availalbe for free under the MIT license, see the 
 
 ### Is there a way to covert a state into a province of another state?
 
-Using States Editor you can paint with the color of other state in that region. Alternatively in Provinces Editor you can make the province independent and then merge that state into another one in States Editor
+Using States Overview you can paint with the color of other state in that region. Alternatively in Provinces Editor you can make the province independent and then merge that state into another one in States Overview
 
 ### How to change borders?
 
-State borders can be changed using Tools => States Editor. You can paint with a brush with the state that wins that terrain
+State borders can be changed using Tools => States Overview. You can paint with a brush with the state that wins that terrain
 
 ### Is there any way to import an image so it can generate the terrain? I have a map made already.
 
@@ -426,11 +574,11 @@ You can set States number to 0 in Options and regenerate. Cultures number cannot
 
 ### How to make map to open in specific zoom and focus on specific area on load?
 
-Follow the steps. 1. Save the map to storage. 2. Go to Options -> Interface settings and set 'On load' to 'Open last saved map'. 3. Add URL parameters to make it look like this: https://azgaar.github.io/Fantasy-Map-Generator/?scale=4&x=800&y=200. 4. Change scale, x and y values as you need and use the link
+Follow the steps. 1. Save the map to the browser (F6). 2. Go to Options -> Configure -> Advanced and set 'On load' to 'Open last saved map'. 3. Add URL parameters to make it look like this: https://azgaar.github.io/Fantasy-Map-Generator/?scale=4&x=800&y=200. 4. Change scale, x and y values as you need and use the link
 
 ### How the map is rendered? Is it on GPU or CPU?
 
-The map is rendered in SVG by browser. SVG rendering in GPU-supported, but it's not optimized and hence you can observe lags when there are too many elements to render. The rendering depends on browser and can only be controlled by user with the 'Performance' preset and its settings in the Options tab. We recommend to set it to 'Speed' in case of significant lag
+The browser draws the map as SVG, which is not fully GPU-accelerated, so big maps can lag. If it does, set the Performance preset in the Options tab to Speed
 
 ### If I've changed a setting, how do I generate a new map without changing the seed number?
 
@@ -442,7 +590,7 @@ The map is static. Over-time simulation is planned, but not yet implemented
 
 ### When creating a new world, in which order do you add elements
 
-Follow the order the generator itself uses. Heightmap and Configure World in Options first, let that determine the biomes, then Units (height scale), goods, cultures, states, Units again (population and distance scale), burgs and routes, religions, provinces, then the economy (markets, production and taxes), ice, military, and optionally zones and markers
+Follow the generator's own order: heightmap and climate (Options -> Configure), biomes, cultures, states, burgs and routes, religions, provinces, then the economy, military, zones and markers
 
 ### Is there a means to get the width of a river at a particular point along its length?
 
@@ -458,7 +606,7 @@ Temperature is annual average
 
 ### Is there any way that I can recreate a map if all I have is a screenshot?
 
-Sadly, not in a two-click kind of process. You could use the image converter found in the Heightmap editor in Erase mode, if you have a screenshot of the heightmap you could auto-assign the heights, but if it's political, you'll need to assign a flat height to each and every color on the map to get the distinction between land and sea. Whichever of the two processes you follow, you'll still need to place all other layers manually (burgs, states, cultures, etc.) and adjust the heightmap to recreate rivers, lakes and biomes
+Not automatically. Load the screenshot in Tools -> Heightmap -> Erase -> Image Converter: a heightmap image converts almost by itself, a political map needs you to assign land or sea to each color. States, burgs and the rest then have to be redone by hand
 
 ### Is there a way to overlay an image over a map?
 
@@ -470,7 +618,7 @@ Underwater towns and cultures are not supported. However some users suggested a 
 
 ### Is there a travelling time calculator or such built in?
 
-Yes, use Journeys: Tools -> Journeys (Shift + J). A journey is a named trip made of legs, each with its own transport (on foot, horseback, carriage, sailing ship, aircraft and so on, editable in the Transport Types dialog). The route of a leg is found automatically along roads, sea lanes and navigable rivers, and its distance, speed and travel time are calculated from the transport's speed and hours of travel per day. Journeys are drawn on their own layer and saved with the map. To just measure a distance use the Measurers Editor (Tools -> Measurers): the ruler, opisometer and route opisometer report length in your distance units. See the Journeys wiki page: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Journeys
+Yes, Journeys: Tools -> Journeys (Shift + J). Add a journey and pick a transport for each leg (on foot, horse, ship and so on); it finds the route along roads, sea lanes and rivers and calculates distance and travel time. To just measure a distance, use Tools -> Measurers. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Journeys
 
 ### In the Style editor, for Heightmap element, what does the Reduce layers slider do?
 
@@ -482,11 +630,11 @@ Simplify line defines line simplification level. Heightmap isoline consists of m
 
 ### What does Stroke dash mean?
 
-These are SVG standard Dash endcaps. Round: The ends of lines taper smoothly into a semicircle. Butt: The ends of lines cut abruptly at the specified length with a straight line. Square: The ends of lines cut with a straight line that overhangs slightly off the limit of the line segment. Inherit: the system will use the settings of the parent elements
+In Style, Dash array makes a line dashed: the numbers are dash and gap lengths, such as '2 1'; leave it empty for a solid line. Linecap sets how line and dash ends look: butt cuts them flat, round rounds them, square extends them slightly
 
 ### How can I place states without filling whole map?
 
-There's a Growth rate slider in Options that you can set to a smaller value, it defines how far states expand into neutral lands. The States Editor regeneration menu (cog button) has the same growth rate control plus 'Recalculate states', so you can tune it without regenerating the whole map. You can also lower individual expansion values and/or remove some states
+Lower Growth rate in Options -> Configure -> Advanced: states expand less and leave neutral land. On an existing map, use the same slider in the States Overview's regenerate menu (cog button) and press Recalculate states. You can also lower individual states' Expansion
 
 ### How can i create lakes?
 
@@ -494,7 +642,7 @@ Tools -> Heightmap -> Erase or Risk and make sure that whatever cells you put un
 
 ### Is there a way to make relief icons render above routes?
 
-You can change the layer order on the Layers Tab by draging the toggle button. It can be done for most of layers
+You can change the layer order on the Layers Tab: the sort button at the end of the _Layers preset_ row opens a list where you drag the layers. It can be done for most of layers
 
 ### My map colors are inverted, how can I fix it?
 
@@ -506,11 +654,15 @@ Let's find out. Open Tools -> edit States. Make sure the list of states is sorte
 
 ### How can I start a battle?
 
-To start a battle ensure the Military layer is on. Then click on any Regiment and press the button to attack. Then select a regiment you want to attack. It will open the Battle Simulation dialog, where you can add more regiments, change battle settings and simulate the battle
+To start a battle ensure the Military layer is on. Then click on any Regiment and press the button to attack. Then select a regiment you want to attack. It will open the Battle Simulator with both armies drawn up on a battle plan. Optionally drag troops to change the deployment, add more regiments, change the battle type, give a side an order or change its morale, then press play to watch the battle. Apply the result to take the casualties from the regiments and put a battlefield marker on the map.
 
 ### How do I color multiple nations?
 
-To change the fill color of a State, open Tools -> edit State. Then locate the State you want and click on a box with its current color. Select the color you want. Then do the same for all other States
+Open Tools -> States and click a state's color box to open the Color Picker; pick a color and the map updates. Repeat for each state. The same picker works for provinces, cultures, religions, biomes and zones
+
+### Can I fill a state or zone with hatching? Can hatching be colored?
+
+Yes. In the Color Picker click a hatching pattern in the row below the preset colors, then pick a color above to color the hatching. The first swatch of that row goes back to a solid fill. The arrow button at the end of the row shows all patterns and the extended options: tile size (25–1000%), rotation (0–180°) and a background color. The background color fills the gaps between the lines, so a chess board or a striped pattern gets two colors; the cross next to it removes the background
 
 ### How to change all emblems in a state?
 
@@ -522,7 +674,7 @@ We recommend to set Precipitation to 100 for a Earth-like world. Obviously, the 
 
 ### How can I make my map more desert-like?
 
-To make your map more desert-like, adjust the precipitation level in the Options -> Configure World. Setting it to zero will create an unlivable desert across most of the map
+To make your map more desert-like, adjust the precipitation level in Options -> Configure -> Climate. Setting it to zero will create an unlivable desert across most of the map
 
 ### How to make wind direction similar to earth?
 
@@ -538,11 +690,11 @@ Each state must have a capital. So to remove the capital burg, you need to reass
 
 ### Why can't I delete a burg that is a market center?
 
-A market center burg cannot be removed while its market exists. Open Tools -> Markets and remove the market with the trash icon, or click on the market and use the Relocate button in the Market Stock dialog to move the center to another burg. Then remove the burg. In the Burg Editor, turning off the Market feature of a market center burg also offers to remove its market. If the Market feature is already off, turn it on and off again to get the prompt
+Remove its market first: in Tools -> Markets delete the market (trash icon), or move it to another burg with Relocate in the Market Stock dialog. Then the burg can be removed
 
 ### Do you take suggestions?
 
-Yes. Search and upvote Ideas discussions or submit a new suggestion at https://github.com/Azgaar/Fantasy-Map-Generator/discussions/new?category=ideas. In Discord, use /idea when available or #fmg-suggestions for discussion. Bot reports wait for moderator approval; a chat message alone does not create a GitHub item. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Reporting-bugs-and-ideas for examples
+Yes. Post or upvote ideas at https://github.com/Azgaar/Fantasy-Map-Generator/discussions/categories/ideas, or use /idea on Discord. A chat message alone doesn't create a suggestion
 
 ### Where can I set population settings?
 
@@ -550,39 +702,83 @@ Please use the Units Editor. It's available in Tools
 
 ### Can you create a name of a Castillian kingdom?
 
-Go to the "Tools" menu and select "States". There, you can find the specific state you want to rename, click on its name, and use the available options to regenerate the name. If you want to change the culture, do it first using States Editor as well
+Click the state label on the map, or the state's line in Tools -> States, to open the Edit State dialog. Click the pencil next to the name and use the available options to regenerate it. If you want to change the culture, do it first in the same dialog
 
 ### Can I auto generate borders instead of manually painting them in after battles?
 
-No, this feature is not supported. You can only adjust borders manually using the States Editor
+No, this feature is not supported. You can only adjust borders manually using the States Overview
 
 ### Is it possible to change the Heightmap in risk mode without regenerating the rivers?
 
-No. Risk mode tries to keep the data, but rivers, lakes and biomes directly depend on the heightmap and are regenerated on edit completion. Unchecking 'Allow water erosion' in the heightmap customization menu keeps the heights as you drew them, but rivers are still recalculated
+Yes. Uncheck 'Allow water erosion' in the heightmap editor before finishing: rivers stay, ending at the new coast. With erosion on, rivers are regenerated except locked ones (the lock button in Tools -> Rivers)
 
 ### Is there any way to make the .map file size a little smaller?
 
 Not really. The size mostly depends on the points number and cannot be changed for an existing map; turning off some layers can help a bit. You can gzip the file with an external tool: the Generator loads gzip-compressed files (.gz) directly, so there is no need to unpack it before loading
 
-### How to clean this chat dialog? How can I remove the chat history?
+### How do I start or delete an Assistant chat?
 
-The assistant remembers the conversation for the current browser tab only, and the service forgets it two hours after the last question. Close the tab or open the Generator in a new one to start fresh; the assistant marks the boundary with a 'new conversation' line
+Open Chats in the Azgaar Assistant title bar. New chat starts an empty chat for the open map. Each chat stays in this browser until you delete it with the trash button. A chat from another map or answerer can be read, but you must start a new chat to continue.
 
-### How can I toggle you off? How can I hide the Assistant?
+### How can I hide Azgaar Assistant?
 
-To hide the Assistant, go to Options -> Interface settings and set `Azgaar assistant` to Hide
+Go to Options -> Interface settings and set Azgaar Assistant to Hide. This hides the call bubble.
 
-### The assistant says 'No questions left today'. What now?
+### The Assistant says 'No questions left today'. What now?
 
-Questions are budgeted per day to keep the shared service affordable. Anonymous use gets a small allowance; click 'Sign in' at the bottom of the assistant panel to sign in with Discord for a larger one. The wiki and the Discord server hold the same knowledge the assistant answers from
+The free daily allowance is set by the Azgaar server. A Guest can sign in with Discord for a larger allowance, or connect an AI key or local model for unlimited questions.
 
-### What does the assistant send, and where?
+### What does Azgaar Assistant send, and where?
 
-Only the question you type and a conversation id go to the project's help gateway at ask.azgaarsfmg.com; nothing from your map or browser is sent. Answers are drawn from the wiki and Discord knowledge. Signing in with Discord stores a token in this browser, and 'Sign out' removes it. Questions are kept for 90 days to improve the documentation; the 'Policy' link at the bottom of the panel opens the full details at https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Policy
+Guest and Member questions send only your question and the server chat id to the Azgaar server. Nothing from the open map is sent. A connected key or local model sends your questions, chat history, a map summary, and results of map reads directly to that Provider. The Policy page has details.
+
+### Can Azgaar Assistant answer questions about my map?
+
+Yes, with a connected AI key or local model. Ask in the same panel you use for Generator questions. The Assistant can read the open map to answer exact questions, and can download CSV or JSON built from it. Guests and Members can ask documentation questions but the Azgaar server cannot see their map.
+
+### Do I need an API key for Azgaar Assistant?
+
+Guests and Members on the official site can ask documentation questions without a key. Connect a key to ask about your map, edit it and remove the daily limit. A local model needs no key. On a self-hosted copy or in the desktop app, connect a key or local model to use the Assistant.
+
+### Which AI providers and models can Azgaar Assistant use?
+
+Anthropic, OpenAI, Mistral, Qwen, DeepSeek, and an OpenAI-compatible local server such as Ollama. Choose a Provider in the key sheet. The Assistant discovers models available to the key and also accepts any typed model id. One default is offered while discovery is pending.
+
+### Can Azgaar Assistant see my map or images?
+
+Yes, with a connected key or local model that supports images. It can look at the map or a place on it, and you can paste up to four images, such as a sketch or a style reference, into the question box. Guests and Members cannot attach images
+
+### What is sent to my AI Provider?
+
+Your question and any images you paste, earlier messages in the chat, the Assistant's instructions, a summary of the open map, the open note and selection if any, and results of the map reads the Assistant performs. Those results can include names, statistics, note text or pictures of the map. Your key and data go directly to the Provider, never through the Azgaar server.
+
+### Can Azgaar Assistant change my map?
+
+Yes, with a connected key or local model. It proposes changes as a card listing each change before -> after; nothing happens until you press Apply, and Discard drops it. If a detail is missing, such as where to place a new state, it asks first
+
+### Which edits can Azgaar Assistant make?
+
+Most of what the editors do: renaming, recoloring and retyping; notes; creating, removing and moving states, provinces, burgs, cultures, religions, rivers, routes, markers, zones, labels, regiments and journeys; repainting territories and merging states or provinces; diplomacy, taxes and treasuries; population; emblems, lake types and coastlines; goods and market names; and the map's name, year and description. Just ask: it says when it can't do something
+
+### What can't Azgaar Assistant edit?
+
+The heightmap, relief icons, ice, name bases, transport types, the placement of goods and markets, styles and settings. Use the editors for those. The Assistant should tell you when it has no operation for a request
+
+### How do I undo an Assistant change?
+
+Press Undo on the applied card in the chat; it reverts the whole batch. If you have edited the same things since, the button reads Changed since and can't undo
+
+### How much does a Key-tier Assistant chat cost?
+
+The project charges nothing; your chosen Provider may bill you. The footer shows the tokens used by this chat. Each question resends the chat's earlier messages, so long chats cost more and take longer. When a chat gets long, start a new one from the notice.
 
 ### How to make a river?
 
-There are two ways to create a new river. Open the Rivers Overview (Tools -> Rivers), click on the Add River button and then click on a map cell to spawn a river from it, the river will be created automatically. Another way is to draw a river manually with the 'Create a new river selecting river cells' button. The same automatic placement is available as Tools -> Add -> River (Shift + 4)
+Open Tools -> Rivers, press Add River and click a cell: the river is generated downhill from there (also Tools -> Add -> River, Shift + 4). To draw one by hand, use the 'Create a new river selecting river cells' button
+
+### How do I make a river wider or narrower?
+
+Click the river to open the River Editor and change Source width (extra width at the source, 0 by default) or Width modifier (a multiplier for the whole river width, 1 by default). The mouth width follows
 
 ### Is it possible to raise the amount of cells without affecting the coastline?
 
@@ -594,7 +790,7 @@ You can create a new Regiment using the Regiments Overview. In can open if you c
 
 ### How do I merge countries?
 
-To merge states (countries) open the States Editor from Tools and click the "Annex states" button (crown icon) at the dialog bottom. Click the state that annexes the others on the map, then click the states to annex; hold Shift to keep annexing several. A confirmation lists what will be removed, so a mis-click can be cancelled. To pick from a list instead, use the "Merge several states into one" button next to it and tick the states to merge. Tick the checkbox in the confirmation to keep each annexed state as a province of the annexing state, named and colored after the former state and carrying its emblem
+Open Tools -> States, click Annex states (crown icon), click the state that absorbs the others, then click the states to annex (hold Shift for several). Or use 'Merge several states into one' to pick from a list. Tick the checkbox in the confirmation to keep annexed states as provinces
 
 ### How to start a war?
 
@@ -614,11 +810,15 @@ No, dynasties are not currently supported
 
 ### Does it give names for mountains, forests, seas and other features?
 
-Rivers, lakes, islands and oceans are named automatically, as well as states, provinces, burgs and religions. Mountains and forests are not named. Rename islands, oceans and lakes in the Features Overview (Tools -> Features). A geographical feature's name is used in tooltips, notes, search and the CSV export; to draw it on the map, add a label with Tools -> Add -> Label (Shift + 2), and manage it in the Labels Overview
+Rivers, lakes, islands and oceans get names automatically; mountains and forests don't. Rename features in Tools -> Features. To show a name on the map, add a label with Tools -> Add -> Label (Shift + 2)
 
 ### How can I change the language on the Tool?
 
-In Options click on the "Init Google Translate" button. Then select a language of your choise. Please note that it's only a machine translation, it's not that good in terms of quality. You can ask here if you need a better translation
+Open Options -> Interface settings -> Language, pick a language and press Reload. Save the map first, as the page reloads
+
+### The Assistant names a button or menu I can't find. Is my interface in another language?
+
+Probably. The Assistant and the docs use English names, such as Tools -> Edit -> States. In another language, look for the control in the same place: tabs, buttons, icons and shortcuts don't move. Hover a control to see its tooltip, or switch to English for a moment
 
 ### Is there a way I can use the map generator to generate galactic maps?
 
@@ -626,7 +826,7 @@ The generator is supposed to work with Earth-like maps, but with some creativily
 
 ### Can i build a world instead of generating one?
 
-To start with a Blank Map go to Tools -> Heightmap and select an Erase mode to clear the existing land. Use the brushes available in the Heightmap editor to manually build your landmasses. This will be the foundation of your map. Then you can set the climate basics in the Configure World menu in options. Once your heightmap and climate are set, you can edit rivers and other features. Go to Tools -> Biomes to adjust the biomes associated with your landmasses. Use the States and Cultures editors under the tools to define the political entities and cultures on your map. Customize labels, roads, and other details using different tools available under the Tools tab. Remember to save your map frequently, save .map file to your machine
+Yes. Open Tools -> Heightmap, choose Erase and paint your land with the brushes, or apply a template. Finish the edit, set the climate in Options -> Configure -> Climate, then shape biomes, cultures, states and burgs with the editors in Tools. Save the .map file often
 
 ### Is there a way to have a province inside a province?
 
@@ -646,11 +846,11 @@ The see the latest changes, please check out the Changelog: https://github.com/A
 
 ### What does “growth rate” setting do?
 
-The "growth rate" setting defines how far states and cultures will expand into neutral lands during generation. A lower value will result in more lands remaining politically neutral
+The "growth rate" setting defines how far states and cultures will expand into neutral lands during generation. A lower value will result in more lands remaining politically neutral. It is in Options -> Configure -> Advanced
 
 ### What does size variety setting do?
 
-The "size variety" setting determines how much the areas of states should differ from each other. A lower value results in more uniform state areas
+The "size variety" setting determines how much the areas of states should differ from each other. A lower value results in more uniform state areas. It is in Options -> Configure -> Advanced
 
 ### Does is use cookies or cache?
 
@@ -666,15 +866,15 @@ You cannot import it, but you can set it up using the Biomes Editor in Tools
 
 ### Can I draw contour lines or hachures on the heightmap?
 
-Yes. Open Style -> Heightmap. The Contours option draws elevation contours over the heightmap colors or as lines only, with configurable spacing and color (every fifth contour is heavier). The Hachures option adds short strokes along the slopes, with density, length and color settings. Both are rendering styles, they don't change the heights
+Yes. In Style -> Heightmap turn on Contours for elevation lines (set Font size above 0 to label them) or Hachures for slope strokes. Both change only the look, not the heights
 
 ### How do I use the new Ink, Cinderwood and Frostbite styles?
 
-Select the preset at the top of the Style tab. Their effects can also be applied separately: Style -> Heightmap has hachures, Style -> Ocean has waves or straight strokes and coastline bands, and Style -> Lakes has ripples or straight strokes per lake group. Style -> Relief Icons and Style -> Burg Icons offer Illustrated symbols; Style -> Burg Anchors lets you choose an anchor or harbor symbol with its own size and offset. Style -> Labels has font weight, italic and text transform controls. See the step-by-step guide: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Map-embellishments
+Pick Ink, Cinderwood or Frostbite in the preset select at the top of the Style tab. To mix their effects into your own style, see https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Map-embellishments
 
 ### What do Quality, Balance and Speed change?
 
-These Performance presets are in the Options tab. Quality shows state halos and redraws while zooming; Balance hides halos and still redraws while zooming; Speed hides halos and redraws after a zoom or pan ends. The cog opens the individual settings, including the browser's shape-rendering hint. The preset reads Custom if your choices do not match a preset. Each reset arrow restores that setting's Balance value; selecting Balance restores all three. The settings affect display, not generated map data. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Performance-settings
+They are Performance presets in the Options tab. Quality looks best; Speed is fastest, as it hides state halos and redraws the map only after you stop zooming; Balance sits between. They change only the display, not the map
 
 ### How do i customize heightmap color?
 
@@ -682,7 +882,7 @@ You can select one of the available heightmap color schemes or create a custom o
 
 ### How do I control meridian length?
 
-The meridian length and world size can be adjusted in the Configure World section, specifically using the Map Size parameter. After that, you can further refine settings in the Units Editor
+The meridian length and world size can be adjusted in the World Configurator (Options -> Configure -> Climate), specifically using the Map Size parameter. After that, you can further refine settings in the Units Editor
 
 ### Can i change the size of each region?
 
@@ -698,43 +898,135 @@ To see the whole map set the zoom to a minimal level. You can also press the '-'
 
 ### Does the Generator simulate economy and trade?
 
-Yes. FMG has an economy layer: cells can hold a resource (good), rural population produces raw goods, burgs manufacture goods from recipes, markets collect and price everything, surpluses are traded between markets and states collect taxes from the deals. It's a single calculated cycle, not a running simulation - the numbers change only when you regenerate the economy, not over time. Toggle the Goods, Markets and Trade layers to see it on the map
+Yes. The countryside produces raw goods, burgs make products, markets trade them and states tax the deals. It shows one typical day; the numbers change only when you regenerate the economy. Turn on the Goods, Markets and Trade layers to see it, and read https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Economy
 
 ### What are goods?
 
-Goods are resources and products like grain, iron, wood or wine. Raw goods are produced by the rural population depending on the biome, and a cell can also hold a bonus resource that boosts one specific good there. Manufactured goods are produced in burgs from recipes, using ingredients bought on the market. Open Tools -> Goods to see the full list with production and stock numbers, filter goods by tags, add your own good, or click on a good to edit its value, demand and multipliers
+Resources and products like grain, iron, wood or wine. The countryside produces raw goods, and burgs make products from them. Open Tools -> Goods to see them all, add your own or click a good to edit its price and demand
 
 ### Can I use my own images for goods? How do I change a good's icon?
 
-Yes. Open Tools -> Goods and click on a good (or the plus button to add a new one) to open its dialog. The Icon row has a dropdown with the bundled icons and two upload buttons next to it: one for a raster image (png, jpg and so on) and one for an SVG file. The file should be up to 200 kB, 48 x 48 px and under 10 kB is recommended. Uploaded icons are saved inside the .map file, so they survive reload. The colored circle behind the icon is the good's color, set in the same dialog
+Yes. Open Tools -> Goods, click a good, then click its icon to open the icon picker. Choose a bundled icon or emoji, or open Custom to upload or link your own image
 
 ### What is a market?
 
-A market is a regional economic hub anchored at a burg. Markets are placed on the biggest burgs (capitals and ports get a bonus) and their territories expand over the surrounding cells following routes and avoiding mountains and state borders. Every flow of goods passes through a market: rural cells deliver their production, burgs buy ingredients and sell products, and markets trade surpluses with each other. Toggle the Markets layer to see the territories, click on a territory to open the Market Stock dialog, or open Tools -> Markets for the overview
+A trade hub at a big burg. The countryside around it sells its produce there, and burgs buy and sell goods there. Turn on the Markets layer to see their areas, click one for its stock and prices, or open Tools -> Markets
+
+### Where are markets placed?
+
+On the biggest burgs, favoring capitals, ports and crossroads. To change them, open Tools -> Markets: add a market on any burg, remove one, paint market areas or move a market to another burg
+
+### What is the market margin?
+
+A market buys below its price and sells above it by its margin, which goes to the merchants of the burg at its center, so busy markets make their hub rich. It is 4% where the market pays little or no license, as under unions and most republics, and rises with the state's license fee: 5% under a typical monarchy, up to 6% under a greedy theocracy. See it in the Markets overview
+
+### What do Sales, Buys and Value mean in the Markets overview?
+
+Sales is what burgs paid the market for its goods, Buys is what it paid burgs for theirs, and Value is Sales minus Buys plus its unsold stock
 
 ### How is production calculated?
 
-Rural cells produce raw goods based on population, biome output and multipliers (culture type, culture, state, religion and biome). Burgs produce manufactured goods: for each recipe they buy the ingredients from their market and sell the output back to it. Prices are set per market from supply and demand, so the same good costs differently in different places. Click on a burg plate in the Goods layer or use the production button in the Burg Editor to open the Production Overview for that burg. Tools -> Goods -> production chains shows how goods depend on each other
+The countryside produces raw goods depending on its people and biome. Burgs make products from those goods and sell where they get the most. Prices differ between markets with supply and demand. To see what a burg makes, click its pie on the Goods layer or the chart button in the Burg Editor; Tools -> Goods -> production chains shows what each product needs
 
-### How does trade work? What is the Trade layer?
+### How do I make a good more or less common?
 
-After production every market compares its prices with other markets and buys where a good is cheap and sells where it's expensive, if the route makes it profitable - distance, land and sea friction and the exporter's sales tax are all taken into account. Each transaction is stored as a deal. The Trade layer animates deals as flows moving between burgs; click on a flow to see the deals behind it. Tools -> Trade opens the Trade Animation editor where you can change the speed and the look of the animation
+For a raw good, change its biome output or deposits in the Goods Editor: its price and demand coverage do not change how much is gathered. For a manufactured good, workers choose what pays best, so use multipliers first, then its recipe, demand coverage and base price, and combine them for a big change. See the Economy page
 
-### Where can I see how rich a state is? What are the taxes?
+### What does the Goods layer show?
 
-Open Tools -> States: there is a Treasury column, and clicking on a value opens the taxes dialog for that state. Each state has a Sales tax, applied to deals where the state is the seller, and a Poll tax, a flat fee per population point. Base rates depend on the state form (a Theocracy taxes sales heavily, a Monarchy taxes people more, an Anarchy collects nothing) and are randomized a bit per state. Neutral lands collect nothing. A burg has a treasury of its own, shown in the Burg Editor: it is what the burg has left after buying ingredients and selling its production, and you can type any value there if you want a rich or a broke burg. Production is not recalculated to match, and the next economy regeneration overwrites it
+Each cell in the color of its most valuable good, icons on deposits, and pies of each burg's main goods. Select goods in Tools -> Goods to show only them, and click a burg pie's ring to see its production. Style -> Goods turns the cells, icons and pies on or off
+
+### What is prosperity? How happy are a burg's people?
+
+How well people live, from 0% to 100%, based on what they can buy; bare needs is about 17%. It is not happiness. See it in Tools -> Burgs, the Burg Editor and Tools -> States
+
+### What is development? How advanced are my cultures?
+
+A land's technology from 1 to 100 (0 where nobody lives), from hunter-gatherers to a post-human civilization; up to the Late Middle Ages every era takes three points, so 12 is the Bronze Age, 18 the Iron Age, 30 the High Middle Ages and gunpowder, 36 established artillery and 40 the printing press. Each culture has its own level, set by the culture set: most sets give a medieval world with a few leaders such as dwarves at 50–53 and elves at 44–46, and laggards such as orcs at 18 and giants at 8; the Antique set gives a classical world. It spreads from each culture's center along routes. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Development
+
+### Why is my state called a Tribe, a Chiefdom or a Shamanate?
+
+Its capital's development is under 12, before the Bronze Age, so its people know no kingdoms: monarchies become Tribes, Chiefdoms or Paramount Chiefdoms (Hordes for nomads), republics Tribal Councils, unions Clans Unions and theocracies Shamanates. Change the form in Edit State (click the state's label), or raise the culture's level in the Cultures editor and regenerate development and states. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Development
+
+### Why can't a burg make tools, glass or gunpowder?
+
+Goods need development to be made or gathered, by the era they were first traded in: grain and cattle 6, tools 15, iron 18, paper and books 21, glass 24, gunpowder 30, artillery 36. A burg in a less developed region cannot make them and buys them instead. Past 30, development also raises output: every good yields development / 30 times as much, so 1.5 times at 45. Development is set when the map is generated; see and paint it in Tools -> Development (Shift + X), then regenerate the economy. A culture's own level is set in the Cultures editor's Development column, a biome's effect in the Biomes editor's; regenerate development to apply. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Development
+
+### How does trade work?
+
+Burgs buy from their own market; when it lacks a good, they buy it from the cheapest other market they can reach. They sell to whichever market pays best. Turn on the Trade layer to watch the deals
+
+### How is carriage (transport cost) calculated?
+
+Moving goods costs carriage along roads and sea routes; sea is five times cheaper. Each good has a Carriage Price in its editor (Tools -> Goods): bulky goods stay local, valuable ones travel far
+
+### What is the Trade layer?
+
+It animates the day's deals as flows between burgs. Click a flow to see the deals behind it. Tools -> Trade changes the animation's speed and look
+
+### Where can I see how rich a state is?
+
+Open Tools -> States: Prosperity shows how well a state's people live, and Balance, shown from the column menu, what the state keeps of the day's taxes. Click either to open the state's Economy dialog with its product, wealth, trade and main goods
+
+### What taxes does a state collect?
+
+A sales tax on every sale, a poll tax per person, a license fee from each market and tariffs on imports. Rates start from the state form: monarchies tax most, republics lightly, anarchies not at all. To change them, see "How do I change a state's taxes?"
+
+### How do I change a state's taxes?
+
+Open Tools -> States and click the state's Prosperity to open its Economy dialog, then press the bank button. There you set taxes, tariffs and how the budget is spent
+
+### What are tariffs and embargoes?
+
+A tariff is a tax on goods a burg buys from or sells to another state's market, levied by the state the goods go to; an embargo stops that trade both ways. Set them per state and per good in the state's taxes dialog. They start from diplomacy: allies trade freely, rivals pay more, enemies are under embargo
+
+### What is the market license?
+
+A fixed fee a day that each market's center burg pays its state, whatever its trade. Unions and anarchies charge nothing, trade republics little, monarchies more and theocracies the most. States with dear licenses get fewer markets, farther apart, their markets charge a higher margin, and a quiet market under a greedy state goes into debt
+
+### What is corruption?
+
+The share of state spending officials pocket. It depends on the form of government, the state's size and its minorities, and is higher in far provinces. Spending on administration lowers it. Set it in the state's taxes dialog
+
+### What does a state spend its taxes on?
+
+Court and clergy, administration, infrastructure and military; what is left stays in its balance. Change the shares in the state's taxes dialog
+
+### What does each state expense achieve?
+
+Military keeps the army strong in battles, infrastructure raises prosperity, administration cuts corruption, and court and clergy support stability. A bigger state must spend more for the same effect
+
+### What is stability?
+
+How firmly a province holds together, from 0% to 100%. Prosperity, court and clergy and a well-paid army raise it; distance from the capital, minorities, corruption and high taxes lower it. Unstable states get more rebels. See it in Tools -> States and Tools -> Provinces
+
+### Do provinces have their own economy?
+
+They have no taxes or budget of their own. To see a province's economy, click its Prosperity in Tools -> Provinces
+
+### What is a burg's balance?
+
+What the burg has at the end of the day after selling, buying and paying taxes. See it as Day Balance in the burg's Economy Overview (the chart button in the Burg Editor). It can be negative
+
+### How do I make a burg richer or poorer?
+
+Open the burg's Economy Overview, expand its Adjustments row and add lines, each with a name and an amount a day; use a negative amount for debts. They apply when you regenerate production
 
 ### How do I regenerate the economy?
 
-Tools -> Regenerate has the relevant buttons: Goods re-places bonus resources on the cells, Markets rebuilds markets and their territories, Production recalculates production and trade deals, and Economy does all of it at once, including state taxes. The Goods and Markets editors have the same buttons at the bottom of the dialog
+Tools -> Regenerate -> Economy, and the regenerate button in the Goods Editor and in the Markets Overview, all open the Economy Regeneration dialog, where you tick what to run: restore the default goods, deposits, markets, market areas, production
 
 ### Why is a market not making an expensive product even though its ingredients exist?
 
-Production also depends on demand, prices, available workers and competing recipes. From 1.153.0, the planner uses ingredients already in inventory or market stock before counting the work needed to manufacture missing components, including nested recipes. This fixes inflated worker requirements that could block complex products. It does not force a particular product to be made: input costs still count and the whole chain must fit the burg's remaining workers. After loading an older map, use Tools -> Regenerate -> Production to recalculate with the corrected planner. Keep a saved copy first if you want to compare the old results
+Burgs make what pays best for their workers, so an expensive product with a long chain, dear inputs or high taxes can lose to a simpler one. On maps made before 1.153.0, run Tools -> Regenerate -> Production to use the corrected planner
+
+### Are my custom goods kept on a new map?
+
+Yes. Your goods carry over to new maps and survive a page reload. Only multipliers set for specific cultures, states, religions or zones stay behind, because those belong to one map. Opening a `.map` file replaces your goods with that map's. To start over, use Restore default goods in Tools -> Regenerate -> Economy.
 
 ### Can I place a resource where I want? How to assign goods to cells manually?
 
-Yes. Open Tools -> Goods, click on the brush button and paint the good on the map. A cell can hold only one good. Where a good can appear automatically is defined by its distribution expression, which you can edit in the good's own dialog - see the Goods spread functions wiki page: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Goods-spread-functions
+Yes. Open Tools -> Goods, click the brush button and paint the good on the map; each cell holds one good. To change where a good appears on generation, edit its distribution: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Economy#deposits-and-distributions
 
 ### Where can I compare prices between markets?
 
@@ -742,7 +1034,7 @@ Open Tools -> Markets and click on the compare button, or open a good in the Goo
 
 ### Is there a 3D view?
 
-Yes. Open the Layers tab and use the View mode buttons at its bottom: Standard, 3D scene and Globe. The 3D scene shows your heightmap as a 3D landscape. The settings dialog opens with it (press O to toggle it) and lets you change height scale, lighting, sun position, time of day presets, sky and water, 3D labels and more. The 3D view is presentation-only, you cannot edit the map while it's open
+Yes. In the Layers tab switch View mode to 3D scene. Press O for settings like height scale, lighting, sky and water. You can't edit the map in 3D
 
 ### Can I see my map as a globe?
 
@@ -750,7 +1042,7 @@ Yes, open the Layers tab and switch the View mode to Globe. The map is projected
 
 ### Can I make the 3D terrain look more realistic?
 
-There are two options for that in the 3D settings. 'Eroded terrain' bakes a dense detailed mesh with ridges, gullies and carved river valleys (mesh detail, gully strength and river valleys depth are configurable). 'Satellite texture' replaces the map texture with a procedural satellite-like render: biome colors, rock and snow on slopes, and animated water. Both are display-only, they never change your heightmap data
+Yes. In the 3D settings turn on 'Eroded terrain' for ridges and valleys and 'Satellite texture' for a satellite-like look. Neither changes your map
 
 ### Can I export the 3D scene?
 
@@ -758,11 +1050,19 @@ Yes. The 3D settings dialog has a screenshot button that saves the current view 
 
 ### How do I switch between political, cultural and other map types?
 
-Use the Layers preset select at the top of the Layers tab: Political, Cultural, Religions, Provinces, Biomes, Heightmap, Physical, Places of interest, Goods, Trade animation, Military, Emblems and Pure landmass. You can also toggle individual layers and save the current combination as your own preset with the plus button
+Use the Layers preset select at the top of the Layers tab: Political, Cultural, Religions, Provinces, Biomes, Heightmap, Physical, Places of interest, Goods and production, Trade map, Military, Emblems and Pure landmass. You can also toggle individual layers and save the current combination as your own preset with the plus button
 
 ### Is there a search? How do I find a burg, state or river by name?
 
-Yes, press Space (or click Search at the bottom of the menu) to open the Omnibar. Search names and notes for states, provinces, burgs, cultures, religions, biomes, goods, rivers, routes, markers, features, zones, journeys, markets, regiments and labels. Select a result to open its editor; labels and entities without an editor are located and highlighted on the map. Start a query with > to show commands only. Arrow keys select, Enter runs the result, and Escape closes the search. The last ten commands are remembered between sessions. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Omnibar
+Yes, press Space and type a name: states, burgs, rivers, markers and most other things are found, also by their notes. Select a result to open its editor. Start with > to search commands. See https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Omnibar
+
+### What does right-click on the map do? How do I reach something hidden under another element?
+
+It lists everything at that spot across all layers, including what is hidden under other elements or on hidden layers. Click a row to open its editor. On a regiment, Attack foreign regiment starts a battle: click the regiment to attack. Shift + right-click opens the browser's own menu
+
+### How do I undo a point while drawing a journey path?
+
+In the Journey path editor, press Backspace to undo the last drawn point, and double-click a control point to remove it
 
 ### Is there a minimap?
 
@@ -782,15 +1082,15 @@ Ctrl + click on a layer button in the Layers tab opens the Style tab with that e
 
 ### How do religions work?
 
-Religions are generated on top of cultures. A Folk religion belongs to a single culture and spreads with it, an Organized religion spreads across cultures and states, a Cult is small and local, and a Heresy splits off from an existing organized religion. Open Tools -> Religions to rename and recolor them, change type and expansion, repaint the borders with the brush, add or remove religions, see the hierarchy tree and toggle extinct ones
+Religions are generated from cultures: Folk religions follow one culture, Organized ones spread across cultures and states, Cults are small and Heresies split off. Edit them in Tools -> Religions: rename, recolor, repaint borders with the brush, add or remove
 
 ### What are zones?
 
-Zones are arbitrary highlighted areas used for events and world-building: invasions, rebels, proselytism, crusades, diseases, disasters, eruptions, avalanches, faults, floods and tsunamis. They are generated automatically and edited in Tools -> Zones (Shift + Z), where you can add a zone, paint its cells, change its type, color and description, filter zones by type and hide the ones you don't need
+Highlighted areas for events such as invasions, rebels, plagues, famines or disasters. Zones follow the economy: invasions strike rich border land, rebels rise in unstable states (as a tax revolt where taxes weigh heavily), disease breaks out in busy markets and ports, and famine in the poorest countryside. Each generated zone has a short legend: hover it on the map to read what is happening there. Edit them in Tools -> Zones (Shift + Z): add a zone, paint its cells and set its type, color and description
 
 ### How are routes generated? Can I add a road?
 
-Routes are generated between burgs and grouped into roads, trails and sea routes. Open Tools -> Routes to browse them, lock the ones you want to keep and remove the unlocked ones. To add a route use Tools -> Add -> Route (Shift + 5), or the 'create a new route selecting route cells' button in the Routes Overview, and click the cells the route should pass. Click on a route on the map to edit its points, group and name, or to see its elevation profile
+Roads, trails and sea routes are generated between burgs. To add one, use Tools -> Add -> Route (Shift + 5) and click the cells it should pass. Click a route to edit it, and manage all of them in Tools -> Routes
 
 ### Can I create my own type of road?
 
@@ -798,27 +1098,31 @@ Yes, route groups are configurable. Open a route (or the Routes Overview) and go
 
 ### How do I add my own description to a state, burg or marker?
 
-Most map objects can have a note (legend): burgs, markers, states, provinces, rivers, routes, regiments, labels, geographical features (islands, lakes and oceans), zones, journeys, markets, cultures, religions, biomes and goods. Click on the object and use its notes button, or open Tools -> Notes to browse all notes. The notes editor is a rich text editor, so you can add formatting, links, images, and raw HTML through the source code button. A note belongs to its object: it is removed with it, and there is no way to keep a note that describes nothing
+Click the object (a state, burg, marker, river and most others) and press its notes button. The notes editor supports formatting, links and images. Tools -> Notes lists all notes
 
 ### Can AI generate descriptions for my world?
 
-Yes. The Notes editor has a 'Generate note with AI' button. You can use OpenAI, Anthropic or a local Ollama model; the model and the API key are entered in the dialog and stored in your browser only. See the Ollama text generation wiki page for a local setup that needs no API key: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Ollama-text-generation
+Yes. In the Notes editor press 'Generate note with AI' and use an OpenAI or Anthropic key, or a local Ollama model: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Ollama-text-generation
 
 ### How do emblems (coats of arms) work?
 
-Emblems are generated for states, provinces and burgs and drawn in the Emblems layer. Click on an emblem or open Tools -> Emblems to regenerate it, change its shape and size, edit it in Armoria (a dedicated heraldry editor), download it as an image or upload your own png, jpg or svg. Tools -> Regenerate -> Emblems re-rolls all of them, and the editor can export the whole gallery as an html document
+States, provinces and burgs get generated emblems. Click an emblem (or open Tools -> Emblems) to regenerate it, edit it in Armoria, download it or upload your own image. Tools -> Regenerate -> Emblems re-rolls all of them
 
 ### How do markers work? Can I add my own marker types?
 
-Markers are icons for points of interest. Generated markers follow placement rules (a bridge needs a river and so on) and get a note attached. Add your own with Tools -> Add -> Marker (Shift + 3) and click on the map, then click the marker to change its type, icon (any emoji, an image URL or an uploaded image file), size, pin shape and colors - style changes apply to all markers of the same type. Tools -> Markers lists all markers, filters them by state, culture and type and exports them as .csv, and the generation settings dialog sets the number multiplier per type
+Markers are icons for points of interest. Add one with Tools -> Add -> Marker (Shift + 3) and click the map, then click it to change its icon, size and colors. Type a new name in its Type field to make your own type; style changes apply to all markers of a type. Tools -> Markers lists them all
 
 ### How do I protect my manual changes from being overwritten by regeneration?
 
 Use locks. States, provinces, cultures, religions, burgs, routes and markers have a lock icon, and locked elements are skipped by the corresponding Regenerate command. Options rows have lock icons too - a locked option keeps its value when you generate a new map
 
+### Can I regenerate provinces of just one state?
+
+Yes. Tools -> Regenerate -> Provinces opens a dialog listing all states with their province counts. Check one or several states (or All states) and click Regenerate: only the selected states get new provinces, others keep theirs, and locked provinces stay as they are
+
 ### What are burg groups?
 
-Burg groups (capital, city, town, village, hamlet, fort, monastery and others) define which icon and label style a burg gets and which preview generator is used for it. Groups are assigned automatically by population and burg features, but you can change the group of a particular burg in the Burg Editor and edit the criteria, order and icons in the Burg Groups configurator
+Groups like capital, city, town, village or fort set a burg's icon and label style. They are assigned by population, but you can change a burg's group in the Burg Editor and edit the groups in the Burg Groups configurator
 
 ### Can I see a city map for my burg?
 
@@ -834,7 +1138,11 @@ Yes. In the Style editor, next to a font select there is a plus button that open
 
 ### What is the Legend box and how do I use it?
 
-A Legend box is a titled list of colored elements drawn on the map. The States, Cultures, Religions, Biomes and Zones editors have a 'Toggle Legend box' button that shows or hides the box for that editor. The boxes are independent: you can have as many of them on the map at once as you like, which is handy when exporting the map as an image. A new box is placed next to the ones already shown, on whichever side has room. Each box can be dragged around the map on its own, is hidden by clicking it, and they all share the styling in Style -> Legend. Where you drag a box is remembered by your browser rather than saved into the map, the same way editor dialog positions are
+In the States, Cultures, Religions, Biomes, Zones or Goods editor press 'Toggle Legend box'. Drag the box to place it, click it to hide it, and style it in Style -> Legend. You can show several at once
+
+### Is there a height (altitude) legend?
+
+Yes, press the Legend box button in the Units editor to show the heightmap colors with their elevations
 
 ### A dialog opened off-screen or with a weird size. How do I reset it?
 
@@ -846,19 +1154,19 @@ Yes, use the focus (pin) icon. Open Tools -> States (or Provinces) and click on 
 
 ### Are there any keyboard shortcuts?
 
-Yes, plenty. The full list is on the Hotkeys wiki page: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Hotkeys (F1 in the app opens the info dialog that links to it). The most used ones are Tab (toggle the menu), F2 (new map), Ctrl + S (save to machine), F6 and F9 (quick save to browser storage and quick load), single letters to toggle layers, and Shift + letter to open editors
+Yes: Tab toggles the menu, F2 makes a new map, Ctrl + S saves, single letters toggle layers and Shift + letter opens editors. Full list: https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Hotkeys
 
 ### Where can I find the documentation?
 
-The wiki is the main documentation: https://github.com/Azgaar/Fantasy-Map-Generator/wiki. It covers the Quick Start Tutorial, hotkeys, the user interface, heightmap customization and the template editor, culture sets and types, military forces, markers, the battle simulator, scale and distance, URL parameters, GIS data export and more. The About tab in the app links to the key pages
+In the wiki: https://github.com/Azgaar/Fantasy-Map-Generator/wiki. Start with the Quick Start Tutorial; the About tab in the app links to the key pages
 
 ### Is there a guided tour for beginners?
 
-Yes. Open the About tab in the menu and click on 'Take an Interactive Tour'. It walks you through the map, the menu tabs, layers and presets, and the main tools step by step
+Yes. Press F1 or open the About tab in the menu, then click 'Interactive Tour'. It walks you through the map, the menu tabs, layers and presets, and the main tools step by step
 
 ### How do I generate the same map again? What is the seed?
 
-The seed is the number that defines the random generation, it's shown in Options -> Map seed. The same seed reproduces the same map only if the canvas size, the generation options and the Generator version are the same. Click on the hourglass icon next to the seed to open the seed history and re-apply a previous seed, or use the copy icon to get a URL that reproduces the map. To share the exact map it's still safer to share the .map file
+The seed is the number behind a random map, shown in Options -> Map seed. The same seed gives the same map only with the same options, window size and version, so share the .map file to be sure. The copy icon next to the seed gives a link to the map
 
 ### How do I share my map with a link?
 
@@ -878,15 +1186,15 @@ Overview dialogs (Burgs, Rivers, Routes, Markers, Labels, Features, States and o
 
 ### How do I keep burgs alphabetical within each province?
 
-In Tools -> Burgs, click the Burg column header to sort names alphabetically, then click Province to sort provinces alphabetically. Click a header again if you need to reverse its direction. The latest column is the main sort, and earlier sorts break ties, so burg names stay alphabetical inside each province. No modifier key is needed. The default or saved order stays in use until a header is clicked. The last primary sort is saved between sessions; reapply the earlier sorts after reopening the dialog. The circular-arrow Reset button in the title bar restores the default sorting, columns and position
+In Tools -> Burgs click the Burg column header, then the Province header. Burgs are then grouped by province and alphabetical inside each
 
 ### Is there a list of all islands, lakes and oceans on my map?
 
-Yes, open Tools -> Features (Shift + F). The Geographical Features Overview lists every island, lake and ocean with its type, subtype, rendering group and area. Hover a row to trace that feature on the map, hover the map to highlight its row, and use the target icon to zoom to it. The table can be filtered by type and subtype, searched by name, sorted by any column and exported as a .csv
+Yes, Tools -> Features (Shift + F) lists every island, lake and ocean with its type and area. Use the target icon to zoom to one
 
 ### How do I rename an island or a landmass?
 
-Open Tools -> Features (Shift + F) and type into the name field of its row. Islands, lakes and oceans receive generated names in 1.153.0; compatible older maps receive missing names on load. Clearing a name displays Unnamed in the table. The name is used in tooltips, notes, search and the export; to draw it on the map, add a label with Tools -> Add -> Label (Shift + 2)
+Open Tools -> Features (Shift + F) and click the name in its row: the Name Editor opens, where you type or generate the new name. To show the name on the map, add a label with Tools -> Add -> Label (Shift + 2)
 
 ### Why can't I add or delete a feature in the Features Overview?
 
@@ -894,7 +1202,7 @@ Islands, lakes and oceans come straight from the heightmap: an island exists bec
 
 ### What is the difference between a feature's subtype and its group?
 
-The subtype says what the feature is and generators read it: dry, frozen and lava lakes cannot be sailed and get no ports, and subtypes like isle affect how cultures, provinces, goods and markers are placed. The group says only which SVG group the feature is drawn in, so it controls appearance and nothing else. They are independent - a salt lake can be drawn in the freshwater group, and two lakes in one group can have different subtypes
+The subtype is what the feature is, and generation uses it: dry, frozen and lava lakes get no ports, for example. The group only sets how it is drawn
 
 ### I changed a lake to dry (or frozen, or lava) and its ports are still there
 
@@ -902,7 +1210,7 @@ Changing a subtype relabels the feature, it does not regenerate anything - same 
 
 ### How do I give some of my lakes a different colour?
 
-Lake colours are set per group. Click a lake to open the Lake Editor, click the plus next to Group and name a new group - the lake moves into it. Then style that group in Style -> lakes, and move other lakes into it from the Group column of the Features Overview. Custom groups are saved with the map; removing one in the Lake Editor moves its lakes back to freshwater
+Click a lake, press the plus next to Group and name a new group; the lake moves into it. Style the group in Style -> Lakes and move more lakes into it from Tools -> Features
 
 ### Can I contribute code to the project?
 

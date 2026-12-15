@@ -1,58 +1,34 @@
-importScripts("https://storage.googleapis.com/workbox-cdn/releases/6.2.0/workbox-sw.js");
+// All code needed for an offline install ships with the app. No network imports at startup.
+const entries = self.__WB_MANIFEST || [];
+const scope = self.registration.scope;
+const index = new URL("index.html", scope).href;
+const pointer = new URL(".offline-build", scope).href;
+const metaName = `fmg-offline-${scope}`;
+const prefix = `fmg-release-${scope}-`;
+const runtimeName = `fmg-runtime-${scope}`;
+const assets = new Map(entries.map(({url, revision}) => [new URL(url, scope).href, revision]));
+let download;
 
-const {registerRoute, setCatchHandler} = workbox.routing;
-const {CacheFirst, NetworkFirst, StaleWhileRevalidate} = workbox.strategies;
-const {CacheableResponsePlugin} = workbox.cacheableResponse;
-const {ExpirationPlugin} = workbox.expiration;
-const {PrecacheController, PrecacheRoute, cleanupOutdatedCaches} = workbox.precaching;
+self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
 
-self.skipWaiting();
-workbox.core.clientsClaim();
+async function digest(bytes) {
+  const result = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(result), n => n.toString(16).padStart(2, "0")).join("");
+}
 
-const DAY = 24 * 60 * 60; // in seconds
-const precache = new PrecacheController();
-precache.addToCacheList(self.__WB_MANIFEST || []);
-const assets = new CacheFirst({
-  cacheName: precache.strategy.cacheName,
-  plugins: [...precache.strategy.plugins, new CacheableResponsePlugin({statuses: [200]})]
-});
-const runtimeAssets = new CacheFirst({
-  cacheName: "fmg-assets",
-  plugins: [...assets.plugins, new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 30 * DAY})]
-});
-const indexURL = new URL("index.html", self.location.href).href;
-const offlineCacheName = `fmg-offline-${self.registration.scope}`;
-let offlineDownload;
+const build = digest(new TextEncoder().encode(JSON.stringify(entries))).then(hash => prefix + hash);
 
-registerRoute(
-  ({request}) => request.mode === "navigate",
-  new NetworkFirst({
-    networkTimeoutSeconds: 15,
-    cacheName: "fmg-html",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      {cachedResponseWillBeUsed: async ({cachedResponse}) => (await offlinePage()) || cachedResponse}
-    ]
-  })
-);
-
-cleanupOutdatedCaches();
-const assetRoute = new PrecacheRoute(precache, {ignoreURLParametersMatching: [/.*/]});
-registerRoute(assetRoute.match, async options => {
-  const stamp = options.url.searchParams.get("v");
-  if (/^[a-f0-9]{8}$/.test(stamp)) {
-    // Keep content-hash stamps from stamp-assets.js tied to their original revision.
-    const key = new URL(options.params.cacheKey);
-    key.searchParams.set("__WB_REVISION__", stamp);
-    options.params.cacheKey = key.href;
-  }
-  return (await caches.match(options.params.cacheKey, {cacheName: assets.cacheName})) || runtimeAssets.handle(options);
-});
+async function installed() {
+  const meta = await caches.open(metaName);
+  const record = await meta.match(pointer);
+  return record ? record.json() : {};
+}
 
 self.addEventListener("message", event => {
   if (event.data?.type !== "CACHE_OFFLINE") return;
-  offlineDownload ||= cacheOffline(event).finally(() => { offlineDownload = undefined; });
-  event.waitUntil(offlineDownload.then(
+  download ||= cacheOffline().finally(() => { download = undefined; });
+  event.waitUntil(download.then(
     () => event.ports[0]?.postMessage({type: "CACHE_OFFLINE", ok: true}),
     error => {
       console.warn("Offline caching failed: ", error);
@@ -61,125 +37,108 @@ self.addEventListener("message", event => {
   ));
 });
 
-async function cacheOffline(event) {
-  const offlineCache = await caches.open(offlineCacheName);
-  const previous = await offlinePage();
-  if (previous) await offlineCache.put(indexURL, previous);
-
-  // Commit the offline page and remove old assets only after the whole download succeeds.
-  const urls = precache.getCachedURLs().filter(url => url !== indexURL);
-  urls.push(indexURL);
-  for (const url of urls) {
-    const request = new Request(url, {cache: "reload", credentials: "same-origin"});
-    const [response] = await Promise.all(assets.handleAll({event, request}));
-    if (response.status !== 200) throw new Error(`Cannot cache ${url}: ${response.status}`);
+async function cacheOffline() {
+  if (!assets.has(index)) throw new Error("Offline manifest missing");
+  const name = await build;
+  const target = await caches.open(name);
+  const files = assets.entries();
+  async function fill() {
+    for (const [url, revision] of files) {
+      if (await target.match(url)) continue;
+      const response = await fetch(url, {cache: "reload", credentials: "same-origin"});
+      if (response.status !== 200 || !(await digest(await response.clone().arrayBuffer())).startsWith(revision)) {
+        throw new Error(`Incomplete download of ${url}`);
+      }
+      await target.put(url, response);
+    }
   }
-  await offlineCache.put(indexURL, await precache.matchPrecache(indexURL));
-  await precache.activate(event);
+  // Finish all in-flight writes before reporting failure. An interrupted download is resumable.
+  const results = await Promise.allSettled(Array.from({length: 6}, fill));
+  const failure = results.find(result => result.status === "rejected");
+  if (failure) throw failure.reason;
+  const meta = await caches.open(metaName);
+  const {current, previous} = await installed();
+  const keep = current === name ? previous : current;
+  // A single cache write publishes the new build. Retain the previous one for still-open tabs.
+  await meta.put(pointer, new Response(JSON.stringify({current: name, previous: keep})));
+  for (const key of await caches.keys()) {
+    if (key.startsWith(prefix) && key !== name && key !== keep) await caches.delete(key);
+  }
 }
 
-async function offlinePage() {
-  const offlineCache = await caches.open(offlineCacheName);
-  const cache = await caches.open(assets.cacheName);
-  return (await offlineCache.match(indexURL)) || cache.match(indexURL, {ignoreSearch: true});
+async function offline(url) {
+  const {current, previous} = await installed();
+  for (const key of [current, previous]) {
+    if (!key) continue;
+    const hit = await caches.match(url, {cacheName: key});
+    if (hit) return hit;
+  }
+  // Older installs used a separate entry page and Workbox revision keys.
+  if (!current) {
+    if (url === index) {
+      const page = await caches.match(index, {cacheName: metaName});
+      if (page) return page;
+    }
+    for (const name of await caches.keys()) {
+      if (!name.startsWith("workbox-precache")) continue;
+      const response = await caches.match(url, {cacheName: name, ignoreSearch: true});
+      if (response) return response;
+    }
+  }
 }
 
-setCatchHandler(async ({request}) => {
-  if (request.mode === "navigate") return (await offlinePage()) || Response.error();
-  const cache = await caches.open(assets.cacheName);
-  return (await cache.match(request, {ignoreSearch: true})) || Response.error();
+async function navigate(request) {
+  try {
+    const response = await fetch(request, {signal: AbortSignal.timeout(15000)});
+    if (response.ok) return response;
+    return (await offline(index)) || response;
+  } catch {
+    return (await offline(index)) || Response.error();
+  }
+}
+
+async function bundled(request, url) {
+  const {current} = await installed();
+  if (current === await build) {
+    const cached = await caches.match(url, {cacheName: current});
+    if (cached) return cached;
+  }
+  try {
+    const response = await fetch(request);
+    if (response.ok) return response;
+    return (await offline(url)) || response;
+  } catch {
+    return (await offline(url)) || Response.error();
+  }
+}
+
+// Keep optional styles, fonts and images already used online, separate from the essential app files.
+async function runtime(request) {
+  const cache = await caches.open(runtimeName);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (response.status === 200 || response.type === "opaque") {
+    try {
+      await cache.put(request, response.clone());
+      const keys = await cache.keys();
+      for (const key of keys.slice(0, -100)) await cache.delete(key);
+    } catch { /* A storage quota must not prevent online use. */ }
+  }
+  return response;
+}
+
+self.addEventListener("fetch", event => {
+  const {request} = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (!["http:", "https:"].includes(url.protocol)) return;
+  url.search = "";
+  if (request.mode === "navigate") {
+    if (url.href === scope || url.href === index) event.respondWith(navigate(request));
+  } else if (assets.has(url.href) || (url.href.startsWith(scope) && ["script", "style", "image", "font"].includes(request.destination))) {
+    event.respondWith(bundled(request, url.href));
+  } else if (["font", "style", "image"].includes(request.destination)) {
+    event.respondWith(runtime(request));
+  }
 });
-
-const retainedAssets = {
-  cachedResponseWillBeUsed: async ({request, cachedResponse}) =>
-    cachedResponse || caches.match(request, {cacheName: assets.cacheName, ignoreSearch: true})
-};
-
-// Google-hosted scripts (analytics) are left to the browser: with a blocker installed the
-// request never gets a response, and a worker strategy would surface that as an uncaught error
-registerRoute(
-  ({request, url}) =>
-    request.destination === "script" &&
-    !url.pathname.endsWith("min.js") &&
-    !url.hostname.includes("google"),
-  new StaleWhileRevalidate({
-    cacheName: "fmg-scripts",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 30 * DAY}),
-      retainedAssets
-    ]
-  })
-);
-
-registerRoute(
-  ({request}) => request.destination === "style",
-  new CacheFirst({
-    cacheName: "fmg-stylesheets",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 30 * DAY}),
-      retainedAssets
-    ]
-  })
-);
-
-registerRoute(
-  ({request, url}) => request.destination === "script" && url.pathname.endsWith("min.js"),
-  new CacheFirst({
-    cacheName: "fmg-libs",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 30 * DAY}),
-      retainedAssets
-    ]
-  })
-);
-
-registerRoute(
-  new RegExp(".json$"),
-  new CacheFirst({
-    cacheName: "fmg-json",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 30 * DAY}),
-      retainedAssets
-    ]
-  })
-);
-
-registerRoute(
-  ({request}) => request.destination === "image",
-  new CacheFirst({
-    cacheName: "fmg-images",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 60 * DAY}),
-      retainedAssets
-    ]
-  })
-);
-
-registerRoute(
-  new RegExp(".svg$"),
-  new CacheFirst({
-    cacheName: "fmg-charges",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 60 * DAY}),
-      retainedAssets
-    ]
-  })
-);
-
-registerRoute(
-  ({request}) => request.destination === "font",
-  new CacheFirst({
-    cacheName: "fmg-fonts",
-    plugins: [
-      new CacheableResponsePlugin({statuses: [0, 200]}),
-      new ExpirationPlugin({maxEntries: 100, maxAgeSeconds: 60 * DAY}),
-      retainedAssets
-    ]
-  })
-);

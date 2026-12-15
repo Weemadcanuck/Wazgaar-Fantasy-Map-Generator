@@ -28,7 +28,7 @@ The subtype list is fixed: you can pick a different one, but you cannot invent y
 ## Columns
 
 * **Locate** (the target icon) — zoom to the feature. An ocean has no outline, so the zoom covers its cells
-* **Feature** — the name. Islands use the culture of their first land cell, and lakes use a shore cell, with a one-in-ten chance of an English adjective instead. Oceans use an adjective or the side of the map they lie on (_Azure_, _Northern_) — the subtype (_Sea_, _Gulf_) is shown in its own column. Compatible older maps receive missing names on load. Type a name to change it; clear the field to make it _Unnamed_
+* **Feature** — the name. Islands use the culture of their first land cell, and lakes use a shore cell, with a one-in-ten chance of an English adjective instead. Oceans use an adjective or the side of the map they lie on (_Azure_, _Northern_) — the subtype (_Sea_, _Gulf_) is shown in its own column. Compatible older maps receive missing names on load. Click a name to change it in the Name Editor
 * **Type** — the subtype, shown as _Freshwater lake_, _Isle_ or _Sea_. Editable for every feature; the type itself (island, lake, ocean) comes from the heightmap and cannot be changed. _Lake island_ is shown as plain text: an island is inside a lake or it is not, and that is decided by geography. Regenerating the world or the rivers classifies every feature again
 * **Group** — editable for lakes only. Islands show their group as text, since `sea_island` and `lake_island` follow from where the island sits
 * **Area** — the area in the selected units. A feature that reaches the map border (every ocean, and islands cut by the edge) continues beyond the map, so its area is an estimate marked with `~`: the feature is assumed to keep its share of the map over the whole globe. Hover the value to see the area inside the map
@@ -67,6 +67,7 @@ The filters are remembered while the map is open, and the footer shows how many 
 * **Refresh** — rebuild the table, for instance after editing the heightmap
 * **Heightmap** — open the _Heightmap Editor_, where features are actually added and removed
 * **Export** — save the listed features as a `.csv` file
+* **Upload** — update names, subtypes, lake groups and tags from an edited export, see [Data import](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Data-import)
 
 ## Oceans
 

@@ -17,10 +17,16 @@ To show contour lines on a finished map, enable the **Heightmap** layer, then op
 Choose the **landHeights** or **oceanHeights** group and set **Contours** to **Over colors** or **Lines only**.
 Ocean contours also require **Render ocean heights** to be enabled.
 
-Adjust **Contour spacing**, **color**, **width**, and **opacity** independently for each group. Lower spacing
-shows more detail; every fifth contour is twice as thick. Spacing uses the map's elevation scale, not meters
-or feet. The lines interpolate a gently smoothed surface without changing the terrain. These settings are
-saved with maps and custom style presets; contours are off by default.
+Adjust **Spacing**, **color**, **width**, and **opacity** independently for each group. Spacing is a round
+height in the map's height unit (Tools → Units), counted from sea level: land contours mark heights, ocean
+contours mark depths. Every fifth contour is twice as thick. Contours follow the height unit and exponent, so
+they crowd together on steep high ground as on a real map. The lines interpolate a gently smoothed surface
+without changing the terrain. These settings are saved with maps and custom style presets; contours are off
+by default.
+
+Set **Font size** above 0 to write the elevation along every fifth contour. As on a topographic map, a white
+halo breaks the line under the number, and the top of the number faces uphill, so some labels read upside
+down. Labels go on straight stretches of longer lines and keep clear of each other.
 
 ### Hachures
 
@@ -55,8 +61,10 @@ The heightmap editor offers three different modes to choose from. Its recommende
    - However, it does not allow changes to the coastline.
 
 3. **Risk**:
-   - This mode allows you to keep most of the map's data while also allowing changes to the coastline.
-   - Note that using this mode can potentially cause some errors.
+   - This mode allows you to change the coastline and keeps the map's data: burgs, states, provinces, cultures, religions, routes, markers, regiments, zones, journeys and labels are carried over to the new coastline.
+   - What was on land you sink is lost, but the land under a burg is never sunk: the burg keeps its cell as a small island.
+   - With _Allow water erosion_ checked, rivers are generated again: each new river takes the name and notes of the old river it follows, and locked rivers keep their course. Unchecked, the rivers are kept, ending at the new coast where their land went under the sea.
+   - Islands, lakes and oceans keep their names, notes and tags. Relief icons on land that went under the sea are removed, and land raised from the sea gets relief of its own.
 
 <details>
 <summary>Show Image</summary>
@@ -100,7 +108,7 @@ The Heightmap Editor includes tools to help you create and customize your map. B
   - Simulate water erosion effects on the terrain.
   - Adds realism to the map by shaping the landscape according to water flow.
 
-Once you are satisfied with the heightmap, click **Exit Customization** in the bottom right. The map must have at least 200 land cells, and the Image Converter must be closed first.
+Once you are satisfied with the heightmap, click **Exit Customization** in the bottom right. The map must have at least 200 land cells. The button is hidden while the Image Converter is open.
 
 <details>
 <summary>Show Image</summary>
@@ -120,6 +128,13 @@ Once you are satisfied with the heightmap, click **Exit Customization** in the b
   - **Disrupt**: drag to randomize the height of cells in radius based on the Power value.
   - **Fill**: click an enclosed water area or a same-height land area to create a cone-shaped blob.
   - **Line**: select two points to change the heights along a line — useful for ridges and trenches.
+  - **Move**: cut terrain out and drag it elsewhere, like a selection in an image editor. It moves heights only: in _Risk_ mode burgs, rivers and labels stay where they are, and each burg keeps a land cell under it.
+    - Drag to select a rectangle, or <kbd>Shift</kbd> + drag to draw a lasso. Click outside the selection to clear it.
+    - Drag the selection to move it. Hold <kbd>Alt</kbd> to move a copy and leave the terrain in place.
+    - The move snaps to whole cells, so the terrain keeps its exact heights. The area left behind is filled from the ground around it.
+    - **Feather** (0–5) blends that many rings along the moved area's edge into the ground it lands on; 0 pastes a hard edge.
+    - Drag again to nudge: the result is the same as one long drag. Each drag is one undo step.
+    - <kbd>Escape</kbd> cancels a drag in progress, otherwise clears the selection.
 
 ### Sliders
   - **Size**: brush radius (1–100). Shortcut: <kbd>+</kbd> / <kbd>-</kbd>, or <kbd>[</kbd> / <kbd>]</kbd>.
@@ -154,6 +169,15 @@ Please see [Template Editor](https://github.com/Azgaar/Fantasy-Map-Generator/wik
 ## Image Converter
 
 Once opened, you'll be asked to select an image from your files.
+
+After you pick an image, the _Place image_ window shows how it will cover the map:
+
+- _Fit_: _Whole image_ keeps the entire image with its proportions, _Fill map_ covers the map and crops the excess, _Stretch_ distorts the image to the map size.
+- _Zoom_ resizes the image; drag the preview to move it, scroll over it to zoom, and click _Center_ to put it back in the middle.
+- The black area not covered by the image becomes ocean.
+- _Apply_ converts the placed image into colors to assign. _Cancel_ discards the upload; cancelling the first upload cancels the whole conversion.
+
+While the converter is open, the other heightmap tools and options are disabled and _Exit Customization_ is hidden. Complete or cancel the conversion to use them again.
 
 - **Upload Image**:
   - Here you can upload a different image you’d like to convert into a heightmap.

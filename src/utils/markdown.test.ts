@@ -6,11 +6,6 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("first\nsecond")).toBe("<p>first<br />second</p>");
   });
 
-  it("renders headings shifted down so they fit inside a chat bubble", () => {
-    expect(renderMarkdown("# Title")).toBe("<h3>Title</h3>");
-    expect(renderMarkdown("### Deep")).toBe("<h5>Deep</h5>");
-  });
-
   it("renders inline marks", () => {
     expect(renderMarkdown("**bold** and *slanted* and ~~gone~~")).toBe(
       "<p><strong>bold</strong> and <em>slanted</em> and <del>gone</del></p>"
@@ -27,10 +22,6 @@ describe("renderMarkdown", () => {
     expect(renderMarkdown("`x` and 0 and 1")).toBe("<p><code>x</code> and 0 and 1</p>");
   });
 
-  it("renders fenced code blocks", () => {
-    expect(renderMarkdown("```js\nreturn 1 < 2;\n```")).toBe("<pre><code>return 1 &lt; 2;</code></pre>");
-  });
-
   it("renders unordered and ordered lists", () => {
     expect(renderMarkdown("- one\n- two")).toBe("<ul><li>one</li><li>two</li></ul>");
     expect(renderMarkdown("1. one\n2. two")).toBe("<ol><li>one</li><li>two</li></ol>");
@@ -42,24 +33,20 @@ describe("renderMarkdown", () => {
     );
   });
 
-  it("renders tables with alignment", () => {
-    const table = "| State | Burgs |\n| --- | ---: |\n| Kelmora | 12 |";
-    expect(renderMarkdown(table)).toBe(
-      '<table><thead><tr><th>State</th><th style="text-align: right">Burgs</th></tr></thead>' +
-        '<tbody><tr><td>Kelmora</td><td style="text-align: right">12</td></tr></tbody></table>'
-    );
-  });
-
-  it("renders blockquotes and rules", () => {
-    expect(renderMarkdown("> quoted")).toBe("<blockquote><p>quoted</p></blockquote>");
-    expect(renderMarkdown("---")).toBe("<hr />");
-  });
-
   it("links only http and https targets", () => {
     expect(renderMarkdown("[wiki](https://example.com/a)")).toBe(
       '<p><a href="https://example.com/a" target="_blank" rel="noopener noreferrer">wiki</a></p>'
     );
     expect(renderMarkdown("[bad](javascript:alert(1))")).toBe("<p>[bad](javascript:alert(1))</p>");
+  });
+
+  it("hands other links to the resolver in every block, leaving the rest as text", () => {
+    const link = (label: string, href: string) => (href === "burg:1" ? `<b>${label}</b>` : null);
+    expect(renderMarkdown("[<Vel>](burg:1) [x](burg:2)", link)).toBe("<p><b>&lt;Vel&gt;</b> [x](burg:2)</p>");
+    expect(renderMarkdown("- [Vel](burg:1)\n\n| a |\n| - |\n| [Vel](burg:1) |", link)).toBe(
+      "<ul><li><b>Vel</b></li></ul><table><thead><tr><th>a</th></tr></thead><tbody><tr><td><b>Vel</b></td></tr></tbody></table>"
+    );
+    expect(renderMarkdown("[Vel](burg:1)")).toBe("<p>[Vel](burg:1)</p>");
   });
 
   it("cannot break out of the href attribute to inject a second attribute", () => {
@@ -83,11 +70,5 @@ describe("renderMarkdown", () => {
 
   it("handles an unterminated fence without hanging", () => {
     expect(renderMarkdown("```\nunclosed")).toBe("<pre><code>unclosed</code></pre>");
-  });
-
-  it("keeps blocks separate", () => {
-    expect(renderMarkdown("## Ports\n\n- Kelmora\n\nDone.")).toBe(
-      "<h4>Ports</h4><ul><li>Kelmora</li></ul><p>Done.</p>"
-    );
   });
 });

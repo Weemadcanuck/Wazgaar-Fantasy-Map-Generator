@@ -1,7 +1,11 @@
 import { curveCatmullRom, easeLinear, line, select } from "d3";
-import type { Point } from "../generators/voronoi";
-import { ensureEl, minmax } from "../utils";
-import type { TradeBatch } from "./trade-animation";
+import type { Point } from "@/model/graph/voronoi";
+import { Layers } from "@/renderers/layers";
+import type { Deal } from "@/types/economy";
+import { ensureEl } from "@/utils/node-utils";
+import { minmax } from "@/utils/number-utils";
+
+const getGroup = () => select(Layers.get("trade").find());
 
 const lineGen = line<Point>().curve(curveCatmullRom.alpha(0.1));
 
@@ -19,7 +23,9 @@ function ensureSymbols(): Promise<void> {
     await Promise.all(
       Object.values(MARKER_SYMBOLS).map(async ({ id, src }) => {
         if (defs.querySelector(`#${id}`)) return;
-        const text = await fetch(src).then(r => r.text());
+        const response = await fetch(src);
+        if (!response.ok) throw new Error(`Trade marker ${src}: ${response.status}`);
+        const text = await response.text();
         const svgNode = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
         const symbol = document.createElementNS("http://www.w3.org/2000/svg", "symbol");
         symbol.id = id;
@@ -29,12 +35,15 @@ function ensureSymbols(): Promise<void> {
         defs.appendChild(symbol);
       })
     );
-  })();
+  })().catch(error => {
+    symbolsReady = null; // the next draw tries again
+    throw error;
+  });
   return symbolsReady;
 }
 
 export async function draw(
-  batch: TradeBatch,
+  deal: Deal,
   segments: { type: "land" | "water"; points: Point[] }[],
   onComplete?: () => void,
   isCancelled?: () => boolean
@@ -56,7 +65,7 @@ export async function draw(
     const segDuration =
       segment.type === "land" ? duration * options.app.trade.animation.landDurationModifier : duration;
 
-    const group = select("#tradeAnimation").append("g");
+    const group = getGroup().append("g").datum(deal); // a click opens its details: ui/map/viewbox-events
     group
       .append("use")
       .attr("href", `#trade-marker-${segment.type}`)
@@ -73,8 +82,7 @@ export async function draw(
       .attr("fill", "none")
       .attr("stroke", "none")
       .attr("pointer-events", "all")
-      .style("cursor", "pointer")
-      .on("click", () => Controllers.TradeDetails.open(batch));
+      .style("cursor", "pointer");
 
     // Animate along the path; samples computed lazily and cached at ~1px spacing
     const tempPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -128,7 +136,7 @@ export async function draw(
 }
 
 export function clear(): void {
-  select("#tradeAnimation").selectAll("g").interrupt().remove();
+  getGroup().selectAll("g").interrupt().remove();
 }
 
 export function getPath(points: Point[]): string {
@@ -136,8 +144,8 @@ export function getPath(points: Point[]): string {
 }
 
 export function highlight(points: Point[]): void {
-  select("#tradeAnimation").selectAll("path.highlight").remove();
-  select("#tradeAnimation")
+  getGroup().selectAll("path.highlight").remove();
+  getGroup()
     .append("path")
     .attr("class", "highlight")
     .attr("d", lineGen(points))
@@ -149,5 +157,5 @@ export function highlight(points: Point[]): void {
 }
 
 export function clearHighlight(): void {
-  select("#tradeAnimation").selectAll("path.highlight").remove();
+  getGroup().selectAll("path.highlight").remove();
 }

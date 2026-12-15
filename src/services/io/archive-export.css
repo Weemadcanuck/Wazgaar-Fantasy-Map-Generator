@@ -1,0 +1,9 @@
+.archive-export-dialog { overflow-wrap: anywhere; }
+.dialog.archive-export-dialog > div { width: auto; flex-wrap: wrap; }
+.archive-export-dialog table { table-layout: fixed; }
+.archive-export-dialog :is(th, td) { white-space: normal; text-align: left; padding: .3em; }
+.archive-export-dialog dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35em 1em; }
+.archive-export-dialog dd { margin: 0; }
+.archive-export-dialog fieldset { min-width: 0; }
+.archive-export-dialog summary { cursor: pointer; }
+.archive-export-dialog small { line-height: 1.4; }

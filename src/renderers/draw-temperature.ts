@@ -10,13 +10,18 @@ import {
   scaleSequential,
   select
 } from "d3";
-import { viewport } from "@/components/viewport";
-import { connectVertices, convertTemperature, round } from "../utils";
+import { convertTemperature } from "@/model/units";
+import type { Layer } from "@/renderers/layer";
+import { viewport } from "@/renderers/viewport/viewport";
+import { log } from "@/utils/logger";
+import { connectVertices } from "@/utils/path-utils";
+import { round } from "@/utils/string-utils";
 
-const temperatureRenderer = (): void => {
-  TIME && console.time("drawTemperature");
+const temperatureRenderer = (layer: Layer): void => {
+  log.time("drawTemperature");
+  const temperature = select(layer.getEl());
 
-  select("#temperature").selectAll("*").remove();
+  temperature.selectAll("*").remove();
   const lineGen = line<[number, number]>().curve(curveBasisClosed);
   const scheme = scaleSequential(interpolateSpectral);
 
@@ -63,7 +68,7 @@ const temperatureRenderer = (): void => {
   }
 
   // min temp isoline covers all graph
-  select("#temperature")
+  temperature
     .append("path")
     .attr("d", `M0,0 h${options.map.graph.width} v${options.map.graph.height} h${-options.map.graph.width} Z`)
     .attr("fill", scheme(1 - (minTemp - tMin) / delta))
@@ -77,12 +82,12 @@ const temperatureRenderer = (): void => {
     if (!path) continue;
     const fill = scheme(1 - (t - tMin) / delta);
     const stroke = color(fill)!.darker(0.2);
-    select("#temperature").append("path").attr("d", path).attr("fill", fill).attr("stroke", stroke.toString());
+    temperature.append("path").attr("d", path).attr("fill", fill).attr("stroke", stroke.toString());
   }
 
   const scale = options.map.units.temperature.unit as Parameters<typeof convertTemperature>[1];
 
-  const tempLabels = select("#temperature").append("g").attr("id", "tempLabels").attr("fill-opacity", 1);
+  const tempLabels = temperature.append("g").attr("id", "tempLabels").attr("fill-opacity", 1);
   tempLabels
     .selectAll("text")
     .data(labels)
@@ -129,7 +134,7 @@ const temperatureRenderer = (): void => {
     labels.push([x, y, t]);
   }
 
-  TIME && console.timeEnd("drawTemperature");
+  log.timeEnd("drawTemperature");
 };
 
 export { temperatureRenderer as drawTemperature };

@@ -1,11 +1,13 @@
-import { createEl } from "@/utils/nodeUtils";
+import { Layers } from "@/renderers/layers";
+import { createEl } from "@/utils/node-utils";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 // Inkscape ignores multiline textPath resets.
 export function splitLabelLines(svg: SVGSVGElement): void {
-  for (const textPath of svg.querySelectorAll<SVGTextPathElement>("#labels text > textPath")) {
+  for (const textPath of Layers.get("labels").find(svg)?.querySelectorAll<SVGTextPathElement>("text > textPath") ??
+    []) {
     const text = textPath.parentElement!;
     if (text.children.length !== 1) continue;
     const spans = Array.from(textPath.children);
@@ -39,7 +41,7 @@ export function splitLabelLines(svg: SVGSVGElement): void {
 
 // Inkscape ignores text-transform.
 export function resolveLabelCase(svg: SVGSVGElement): void {
-  const labels = svg.querySelector("#labels");
+  const labels = Layers.get("labels").find(svg);
   if (!labels) return;
   const walker = svg.ownerDocument.createTreeWalker(labels, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {

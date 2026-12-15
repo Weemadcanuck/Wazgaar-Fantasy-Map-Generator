@@ -4,7 +4,7 @@
 
 This document defines the compatibility boundary for an Archive-oriented FMG fork. It is a design contract, not a claim that two-way synchronization is already implemented.
 
-See [Portable project data](project-files.md) for the shared module schema, legacy migrations and native-copy policy.
+The 1.162.0 engine reserves native map positions for journeys, legends, economy fields and events. Obsidian maps store fork modules separately. See [project files](project-files.md) for migration and export details.
 
 The current fork implements the pure export plan, a full-JSON command-line writer, an in-application Archive export profile, a `.zip` download, and guarded desktop-folder export. The application creates a stable world ID, stores it in the map extension and retains a local map-ID fallback. Export profiles are also stored per map and default to reference-safe geography. Optional generated population, economy, military, and diplomacy snapshots must be explicitly selected. Desktop-folder export uses a native directory picker, shows a file-level dry-run summary, blocks unmanaged or author-edited targets, asks for confirmation, and writes the manifest last. Managed-block updates and reverse synchronization remain unimplemented.
 

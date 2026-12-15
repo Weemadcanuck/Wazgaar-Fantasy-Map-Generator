@@ -1,11 +1,15 @@
-import { Layers } from "@/components/layers";
-import type { Route } from "@/generators/routes-generator";
+import type { Route, RoutePoint } from "@/model/economy/routes-generator";
+import { Routes } from "@/model/economy/routes-generator";
+import type { Layer } from "@/renderers/layer";
+import { Layers } from "@/renderers/layers";
 import {
   boundsIntersect,
   Scene,
   ViewportLayers,
   type ViewportRenderContext
 } from "@/renderers/viewport/viewport-renderer";
+import { log } from "@/utils/logger";
+import { syncStyleGroups } from "./style-groups";
 
 interface RouteShape {
   id: string;
@@ -18,28 +22,29 @@ interface RouteShape {
 }
 
 const scene = new Scene<RouteShape>();
-const layer = ViewportLayers.register({ id: "routes", render: reconcileRoutes });
+const viewportLayer = ViewportLayers.register({ id: "routes", render: reconcileRoutes });
 const rendered = new WeakMap<Element, RouteShape>();
 
 let editedRouteId: string | null = null; // edited route is rendered even when off-screen
 let tempRoute: RouteShape | null = null; // route being drawn in the Route Creator
 
-export function drawRoutes(): void {
-  TIME && console.time("drawRoutes");
+export function drawRoutes(layer: Layer): void {
+  log.time("drawRoutes");
   const shapes: RouteShape[] = [];
   for (const route of pack.routes) {
     const shape = buildShape(route);
     if (shape) shapes.push(shape);
   }
   scene.replace(shapes);
-  layer.render();
-  TIME && console.timeEnd("drawRoutes");
+  syncStyleGroups(layer.getEl(), styles.routes.groups);
+  viewportLayer.render();
+  log.timeEnd("drawRoutes");
 }
 
 /** drop the paths, keeping the route groups: they are user data carrying the group styles */
-export function removeRoutes(): void {
+export function removeRoutes(layer: Layer): void {
   scene.invalidate();
-  for (const path of Array.from(document.querySelectorAll("#routes path"))) path.remove();
+  for (const path of Array.from(layer.getEl().querySelectorAll("path"))) path.remove();
 }
 
 /** Re-render a single edited route, keeping its element (and its editor handlers) in place */
@@ -47,7 +52,7 @@ export function redrawRoute(route: Route): void {
   const shape = buildShape(route);
   if (!shape || !scene.valid) return;
   scene.set(shape);
-  layer.render();
+  viewportLayer.render();
 }
 
 /** Bounding box of the rendered route, available whether or not the route is currently materialized */
@@ -58,13 +63,13 @@ export function getRouteBox(routeId: number): DOMRect | null {
 
 export function setEditedRoute(routeId: number | null): void {
   editedRouteId = routeId === null ? null : `route${routeId}`;
-  layer.render();
+  viewportLayer.render();
 }
 
 const TEMP_ID = "routeTemp";
-export function setTempRoute(route: { group: string; points: number[][] } | null): void {
+export function setTempRoute(route: { group: string; points: RoutePoint[] } | null): void {
   tempRoute = route && route.points.length > 1 ? buildShape({ ...route, i: -1 } as Route, TEMP_ID) : null;
-  layer.render();
+  viewportLayer.render();
 }
 
 function buildShape(route: Route, id = `route${route.i}`): RouteShape | null {
@@ -96,7 +101,7 @@ function buildShape(route: Route, id = `route${route.i}`): RouteShape | null {
 
 function reconcileRoutes({ root, bounds }: ViewportRenderContext): void {
   if (!scene.valid || !Layers.isOn("routes")) return;
-  const container = root.querySelector<SVGGElement>("#routes");
+  const container = Layers.get("routes").find(root);
   if (!container) return;
   container.setAttribute("fill", "none");
 
@@ -113,9 +118,7 @@ function reconcileRoutes({ root, bounds }: ViewportRenderContext): void {
   if (tempRoute && root === document) show(tempRoute);
 
   for (const group of Array.from(container.querySelectorAll<SVGGElement>(":scope > g"))) {
-    // custom groups from loaded maps miss the data-group the layer registry stamps on declared ones
-    group.dataset.group = group.id;
-    const shapes = visibleByGroup.get(group.id) ?? [];
+    const shapes = visibleByGroup.get(group.dataset.group!) ?? [];
     const shapeIds = new Set(shapes.map(shape => shape.id));
 
     const elements = new Map<string, Element>();

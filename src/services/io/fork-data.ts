@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CustomLayer } from "@/types/custom-layers";
-import type { Journey } from "@/types/Journey";
+import type { Journey } from "@/types/journey";
 
 const id = z
   .string()

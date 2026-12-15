@@ -1,15 +1,18 @@
+import type { ArchiveNoteLink } from "../../types/archive-note";
 import type { CustomLayer, CustomPointEntity, CustomPointLayer } from "../../types/custom-layers";
 import {
   ARCHIVE_REFERENCE_SAFE_OPTIONS,
   type ArchiveSimulationOptions,
   normalizeArchiveSimulationOptions
-} from "./archive-export-profile";
+} from "./archive-export-profile.ts";
 
 export const ARCHIVE_SCHEMA_VERSION = 3;
 
 export type ArchiveEntityType = "state" | "province" | "burg" | "culture" | "religion";
 
 type NativeEntity = {
+  archiveId?: string;
+  archiveNote?: ArchiveNoteLink;
   i: number;
   name?: string;
   removed?: boolean;
@@ -54,7 +57,6 @@ type Burg = NativeEntity & {
   population?: number;
   port?: number;
   product?: number;
-  production?: Array<Record<string, unknown>>;
   shanty?: number;
   state?: number;
   temple?: number;
@@ -110,7 +112,9 @@ type Market = {
 type Deal = {
   i: number;
   buyer?: number;
-  buyerType?: "burg" | "market";
+  buyerType?: "burg" | "market" | "state";
+  tariff?: number;
+  carriage?: number;
   good?: number;
   price?: number;
   seller?: number;
@@ -246,7 +250,9 @@ export const sanitizeArchiveFilename = (value: string) => {
 };
 
 const getActiveEntities = <T extends NativeEntity>(entities: T[], includeZero: boolean) =>
-  entities.filter(entity => entity && !entity.removed && (includeZero || entity.i !== 0));
+  entities.filter(
+    entity => entity && Number.isSafeInteger(entity.i) && entity.i >= (includeZero ? 0 : 1) && !entity.removed
+  );
 
 const buildDescriptors = (
   snapshot: ArchiveWorldSnapshot,
@@ -494,6 +500,13 @@ const renderEntity = (
     `Azgaar_schema: ${ARCHIVE_SCHEMA_VERSION}`,
     `Azgaar_native_id: ${descriptor.entity.i}`,
     `Azgaar_entity_type: ${quoteYaml(descriptor.type)}`,
+    ...(descriptor.entity.archiveId ? [`Archive_entity_id: ${quoteYaml(descriptor.entity.archiveId)}`] : []),
+    ...(descriptor.entity.archiveNote
+      ? [
+          `Archive_note_id: ${quoteYaml(descriptor.entity.archiveNote.noteId)}`,
+          `Archive_note_path: ${quoteYaml(descriptor.entity.archiveNote.path)}`
+        ]
+      : []),
     "---",
     "",
     `# ${name}`,
@@ -594,8 +607,9 @@ const renderEconomySnapshot = (
   const deals = [...(snapshot.pack.deals ?? [])].filter(Boolean).sort((a, b) => a.i - b.i);
   const goodNames = new Map(goods.map(good => [good.i, good.name || `Good ${good.i}`]));
   const marketNames = new Map(markets.map(market => [market.i, market.name || `Market ${market.i}`]));
-  const endpoint = (type: "burg" | "market" | undefined, id: number | undefined) => {
+  const endpoint = (type: Deal["buyerType"], id: number | undefined) => {
     if (id === undefined) return "Unknown";
+    if (type === "state") return makeLink(lookup, "state", id) || `Polity ${id}`;
     if (type === "burg") return makeLink(lookup, "burg", id) || `Settlement ${id}`;
     return marketNames.get(id) || `Market ${id}`;
   };
@@ -617,7 +631,7 @@ const renderEconomySnapshot = (
   );
   const dealRows = deals.map(
     deal =>
-      `| ${deal.i} | ${endpoint(deal.sellerType, deal.seller)} | ${endpoint(deal.buyerType, deal.buyer)} | ${escapeTableCell(goodNames.get(deal.good ?? -1) || `Good ${deal.good ?? "?"}`)} | ${formatNumber(deal.units) || ""} | ${formatNumber(deal.price) || ""} | ${formatNumber(deal.tax) || ""} |`
+      `| ${deal.i} | ${endpoint(deal.sellerType, deal.seller)} | ${endpoint(deal.buyerType, deal.buyer)} | ${escapeTableCell(goodNames.get(deal.good ?? -1) || `Good ${deal.good ?? "?"}`)} | ${formatNumber(deal.units) || ""} | ${formatNumber(deal.price) || ""} | ${formatNumber(deal.tax) || ""} | ${formatNumber(deal.tariff) || ""} | ${formatNumber(deal.carriage) || ""} |`
   );
   const section = (title: string, header: string[], rows: string[]) => [
     `## ${title}`,
@@ -651,7 +665,10 @@ const renderEconomySnapshot = (
     ),
     ...section(
       "Trade deals",
-      ["| ID | Seller | Buyer | Good | Units | Price | Tax |", "| ---: | --- | --- | --- | ---: | ---: | ---: |"],
+      [
+        "| ID | Seller | Buyer | Good | Units | Unit price | Sales tax | Tariff | Carriage per unit |",
+        "| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |"
+      ],
       dealRows
     )
   ].join("\n");
@@ -668,6 +685,9 @@ export const hashArchiveContent = (content: string) => {
 };
 
 const YAML_STRING_KEYS = new Set([
+  "Archive_entity_id",
+  "Archive_note_id",
+  "Archive_note_path",
   "Source_type",
   "Azgaar_key",
   "Azgaar_entity_type",

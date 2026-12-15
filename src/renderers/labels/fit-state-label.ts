@@ -1,7 +1,7 @@
-import type { State } from "@/generators/states-generator";
+import type { State } from "@/model/political/states-generator";
 import type { Point } from "@/types/global";
-import type { TypedArray } from "@/types/PackedGraph";
-import { minmax, rn } from "@/utils";
+import type { TypedArray } from "@/types/packed-graph";
+import { minmax, rn } from "@/utils/number-utils";
 import { getGroupStyle } from "./label-groups";
 import { ANGLES, findBestRayPair, type Ray, raycast } from "./label-raycast";
 
@@ -95,7 +95,7 @@ function splitName(name: string): string[] {
 }
 
 /** the css text-transform of a label group's inline style, as a function of the text */
-function applyTextTransform(style: string | null): (text: string) => string {
+export function applyTextTransform(style: string | null): (text: string) => string {
   const transform = style?.match(/(?:^|;)\s*text-transform\s*:\s*([a-z]+)/)?.[1];
   if (transform === "uppercase") return text => text.toUpperCase();
   if (transform === "lowercase") return text => text.toLowerCase();

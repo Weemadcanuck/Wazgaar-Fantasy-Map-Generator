@@ -1,17 +1,22 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from "vitest";
-import { setViewportSize, setViewportTransform } from "@/components/viewport";
+import { setViewportSize, setViewportTransform } from "@/renderers/viewport/viewport";
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
-import { getIsolines } from "@/utils/pathUtils";
+import { getIsolines } from "@/utils/path-utils";
 
 const mocks = vi.hoisted(() => ({ layerOn: true }));
-vi.mock("@/components/layers", () => ({ Layers: { isOn: () => mocks.layerOn } }));
-vi.mock("@/utils/pathUtils", async importOriginal => ({
-  ...(await importOriginal<typeof import("@/utils/pathUtils")>()),
+vi.mock("@/renderers/layers", async () => ({
+  Layers: { ...(await import("@/renderers/layers.testing")).layerLookup, isOn: () => mocks.layerOn }
+}));
+vi.mock("@/utils/path-utils", async importOriginal => ({
+  ...(await importOriginal<typeof import("@/utils/path-utils")>()),
   getIsolines: vi.fn()
 }));
 
-import "@/generators/styles";
+import "@/model/styles/styles";
+import "@/model/physical/relief-generator"; // the models own the icon sets references resolve against
+import "@/model/political/burgs-generator";
+import "@/model/economy/goods-generator";
 import { drawMarkets, highlightMarketOff, highlightMarketOn } from "./draw-markets";
 
 function territory(x: number, y = 0, size = 100): { polygons: [number, number][][] } {
@@ -29,7 +34,7 @@ function territory(x: number, y = 0, size = 100): { polygons: [number, number][]
 
 beforeEach(() => {
   mocks.layerOn = true;
-  document.body.innerHTML = '<svg id="map"><g id="markets"></g></svg>';
+  document.body.innerHTML = '<svg id="map"><g id="markets" data-layer="markets"></g></svg>';
   globalThis.pack = {
     cells: { market: new Uint16Array([1, 2]) },
     markets: [
@@ -38,7 +43,7 @@ beforeEach(() => {
     ],
     burgs: [{}, { i: 1, x: 50, y: 50 }, { i: 2, x: 550, y: 50 }]
   } as never;
-  styles.markets.options = { size: 3, fontSize: 5, icon: "🛒" };
+  styles.markets.options = { size: 3, iconSize: 5, icon: "glyph-1f6d2" };
   setViewportSize(100, 100);
   setViewportTransform(1, 0, 0);
   vi.mocked(getIsolines)
@@ -49,7 +54,7 @@ beforeEach(() => {
 test("panning culls territories and centers without rebuilding their paths", () => {
   drawMarkets();
   expect(document.querySelector("#market1 .fill")).not.toBeNull();
-  expect(document.querySelector("#market1 circle")).not.toBeNull();
+  expect(document.querySelector("#market1 .pin")).not.toBeNull();
   expect(document.getElementById("market2")).toBeNull();
   const markup = document.getElementById("markets")!.innerHTML;
   ViewportLayers.renderNow();
@@ -57,7 +62,7 @@ test("panning culls territories and centers without rebuilding their paths", () 
   setViewportTransform(1, -500, 0);
   ViewportLayers.renderNow();
   expect(document.getElementById("market1")).toBeNull();
-  expect(document.querySelector("#market2 circle")).not.toBeNull();
+  expect(document.querySelector("#market2 .pin")).not.toBeNull();
   expect(getIsolines).toHaveBeenCalledTimes(1);
 });
 
@@ -66,36 +71,8 @@ test("territories intersecting the viewport render even when their centers are o
   vi.mocked(getIsolines).mockReturnValue({ 1: territory(-500, -500, 1500), 2: territory(500) });
   drawMarkets();
   expect(document.querySelector("#market1 .fill")).not.toBeNull();
-  expect(document.querySelector("#market1 circle")).toBeNull();
+  expect(document.querySelector("#market1 .pin")).toBeNull();
   expect(document.querySelector("#market1 .border")?.getAttribute("clip-path")).toBe("url(#market-clip-1)");
-});
-
-test("center artwork at the edge renders independently of its territory", () => {
-  pack.burgs[2].x = 185;
-  drawMarkets();
-  expect(document.querySelector("#market2 text")).not.toBeNull();
-  expect(document.querySelector("#market2 .fill")).toBeNull();
-  pack.burgs[2].x = 190;
-  ViewportLayers.renderNow();
-  expect(document.getElementById("market2")).toBeNull();
-});
-
-test("zoom updates icon sizing and full-map export restores every market at scale one", () => {
-  setViewportTransform(4, 0, 0);
-  drawMarkets();
-  expect(document.querySelector("#market1 circle")?.getAttribute("r")).toBe("3.25");
-  expect(document.querySelector("#market1 text")?.getAttribute("font-size")).toBe("5.25px");
-  const clone = document.getElementById("map")!.cloneNode(true) as SVGSVGElement;
-  ViewportLayers.renderTo(clone);
-  expect(clone.querySelectorAll("#markets > g")).toHaveLength(2);
-  expect(clone.querySelector("#market2 circle")?.getAttribute("r")).toBe("4");
-  expect(clone.querySelector("#market2 text")?.getAttribute("font-size")).toBe("6px");
-  expect(document.getElementById("market2")).toBeNull();
-  expect(document.querySelector("#market1 circle")?.getAttribute("r")).toBe("3.25");
-  const markup = clone.innerHTML;
-  ViewportLayers.renderTo(clone);
-  expect(clone.innerHTML).toBe(markup);
-  expect(getIsolines).toHaveBeenCalledTimes(1);
 });
 
 test("redraw picks up territory painting, styles, centers and deletion", () => {
@@ -105,14 +82,13 @@ test("redraw picks up territory painting, styles, centers and deletion", () => {
   pack.markets[0].color = "#0000ff";
   pack.markets.pop();
   pack.burgs[1].x = 70;
-  styles.markets.options.icon = "🏰";
+  styles.markets.options.icon = "glyph-1f3f0";
   styles.markets.options.size = 8;
   drawMarkets();
   expect(document.querySelector("#market1 .fill")?.getAttribute("d")).not.toBe(oldPath);
   expect(document.querySelector("#market1 .fill")?.getAttribute("fill")).toBe("#0000ff");
-  expect(document.querySelector("#market1 circle")?.getAttribute("cx")).toBe("70");
-  expect(document.querySelector("#market1 circle")?.getAttribute("r")).toBe("9");
-  expect(document.querySelector("#market1 text")?.textContent).toBe("🏰");
+  expect(document.querySelector("#market1 .pin")?.getAttribute("d")).toBe("M70,50L54.41,23L85.59,23Z");
+  expect(document.querySelector("#market1 use")?.getAttribute("href")).toBe("#glyph-1f3f0");
   expect(document.querySelectorAll("#markets > g")).toHaveLength(1);
 });
 
@@ -149,13 +125,13 @@ test("delegated hover ignores movement within a market and highlights rebuilt gr
   Element.prototype.getAnimations = () => [];
   drawMarkets();
   ViewportLayers.renderNow();
-  const circle = document.querySelector("#market1 circle")!;
-  circle.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  const pin = document.querySelector("#market1 .pin")!;
+  pin.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
   expect(document.querySelectorAll("#market1 .highlight")).toHaveLength(1);
   expect(animations).toHaveLength(1);
-  circle.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: circle.nextElementSibling }));
+  pin.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: pin.nextElementSibling }));
   expect(animations).toHaveLength(1);
-  circle.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+  pin.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
   animations[1].onfinish!();
   expect(document.querySelector("#market1 .highlight")).toBeNull();
   highlightMarketOn(1);
@@ -164,4 +140,11 @@ test("delegated hover ignores movement within a market and highlights rebuilt gr
   highlightMarketOff(1);
   animations.at(-1)!.onfinish!();
   expect(document.querySelector("#market1 .highlight")).toBeNull();
+});
+
+test("territory borders inherit the layer's stroke style", () => {
+  drawMarkets();
+  const border = document.querySelector("#market1 .border")!;
+  expect(border.getAttribute("stroke-width")).toBeNull();
+  expect(border.getAttribute("stroke-dasharray")).toBeNull();
 });

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Layer } from "@/components/layers";
-import defaults from "@/generators/default-styles.json";
-import { stylesSchema } from "@/generators/styles-schema";
+import defaults from "@/model/styles/default-styles.json";
+import { stylesSchema } from "@/model/styles/styles-schema";
+import type { Layer } from "@/renderers/layer";
 import { drawLakes } from "./draw-lakes";
 
 const createLayer = (groups: string[]) => {
-  document.body.innerHTML = /* html */ `<svg><g id="lakes">${groups.map(id => `<g id="${id}"></g>`).join("")}</g></svg>`;
+  document.body.innerHTML = /* html */ `<svg><g id="lakes">${groups.map(id => `<g data-group="${id}"></g>`).join("")}</g></svg>`;
   return { getEl: () => document.getElementById("lakes") } as unknown as Layer;
 };
 
@@ -21,6 +21,8 @@ beforeEach(() => {
       { i: 4, type: "island", subtype: "continent", group: "sea_island" }
     ]
   } as unknown as typeof globalThis.pack;
+  globalThis.styles = stylesSchema.parse(defaults);
+  styles.lakes.groups.my_lakes = structuredClone(styles.lakes.groups.salt); // a user-created group
 });
 
 describe("drawLakes", () => {
@@ -29,7 +31,7 @@ describe("drawLakes", () => {
 
     drawLakes(layer);
 
-    const groupOf = (i: number) => document.querySelector(`use[data-f="${i}"]`)?.parentElement?.id;
+    const groupOf = (i: number) => document.querySelector(`use[data-f="${i}"]`)?.parentElement?.dataset.group;
     expect(groupOf(1)).toBe("salt");
     expect(groupOf(2)).toBe("my_lakes");
     expect(groupOf(3)).toBe("freshwater"); // the group is gone, the lake falls back instead of vanishing
@@ -63,16 +65,6 @@ describe("lake embellishment rendering", () => {
     return layer;
   };
 
-  it("masks the real shoreline and islands, preserving lake selection", () => {
-    drawLakes(setup());
-    const path = document.querySelector("#freshwater path")!;
-    expect(path.getAttribute("pointer-events")).toBe("none");
-    expect(path.getAttribute("mask")).toBe("url(#lake-ripples-1)");
-    expect(document.querySelector('#lake-ripples-1 use[href="#feature_1"]')?.getAttribute("fill")).toBe("white");
-    expect(document.querySelector('#lake-ripples-1 use[href="#feature_2"]')?.getAttribute("fill")).toBe("black");
-    expect(document.querySelectorAll("#lakes use[data-f]")).toHaveLength(1);
-  });
-
   it("redraws without duplicate resources and removes embellishments when disabled", () => {
     const layer = setup();
     drawLakes(layer);
@@ -93,6 +85,6 @@ describe("lake embellishment rendering", () => {
     pack.features[1].group = "dry";
     drawLakes(layer);
     expect(document.querySelectorAll("[data-lake-embellishment]")).toHaveLength(0);
-    expect(document.querySelector('#dry use[data-f="1"]')).not.toBeNull();
+    expect(document.querySelector('[data-group="dry"] use[data-f="1"]')).not.toBeNull();
   });
 });

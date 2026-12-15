@@ -17,10 +17,21 @@ import {
   stackOrderNone,
   sum
 } from "d3";
-import { closeDialogs, destroyDialog, updateDialog } from "@/components/dialog/dialog-helpers";
-import { tip } from "@/components/tooltips";
-import { downloadFile, getArea, getAreaUnit, getFileName, getHeight, getPrecipitation } from "@/utils";
-import { capitalize, convertTemperature, ensureEl, formatPrice, isWater, rn, si } from "../utils";
+import { Goods } from "@/model/economy/goods-generator";
+import { Markets } from "@/model/economy/markets-generator";
+import { Output } from "@/model/economy/output";
+import { Production } from "@/model/economy/production-generator";
+import { mapHistory } from "@/model/map-history";
+import { convertTemperature, formatPrice, getArea, getAreaUnit, getHeight, getPrecipitation } from "@/model/units";
+import { Csv } from "@/services/io/csv";
+import { getFileName } from "@/services/io/file-name";
+import { Dialog } from "@/ui/dialog/dialog";
+import { toast } from "@/ui/toasts";
+import { downloadFile } from "@/utils/file-utils";
+import { isWater } from "@/utils/height-utils";
+import { t } from "@/utils/i18n";
+import { ensureEl, findEl } from "@/utils/node-utils";
+import { rn, si } from "@/utils/number-utils";
 
 interface Dimension {
   label: string;
@@ -66,10 +77,8 @@ interface ChartDatum {
   value: number;
 }
 
-type BiomeProduction = Record<number, { goodId: number; production: number }[]>;
-
 interface ProductionContext {
-  biomeProduction: BiomeProduction;
+  rural: Record<number, number>[]; // by cell
 }
 
 type NamedColored = { name?: string; color?: string };
@@ -84,49 +93,49 @@ interface StackSeries {
 
 const entitiesMap: Record<string, Dimension> = {
   states: {
-    label: "Polity",
+    label: t("State"),
     getId: cellId => pack.cells.state[cellId],
     getName: nameGetter("states"),
     getColors: colorsGetter("states"),
     landOnly: true
   },
   cultures: {
-    label: "Culture",
+    label: t("Culture"),
     getId: cellId => pack.cells.culture[cellId],
     getName: nameGetter("cultures"),
     getColors: colorsGetter("cultures"),
     landOnly: true
   },
   religions: {
-    label: "Religion",
+    label: t("Religion"),
     getId: cellId => pack.cells.religion[cellId],
     getName: nameGetter("religions"),
     getColors: colorsGetter("religions"),
     landOnly: true
   },
   provinces: {
-    label: "Province",
+    label: t("Province"),
     getId: cellId => pack.cells.province[cellId],
     getName: nameGetter("provinces"),
     getColors: colorsGetter("provinces"),
     landOnly: true
   },
   biomes: {
-    label: "Biome",
+    label: t("Biome"),
     getId: cellId => pack.cells.biome[cellId],
     getName: biomeNameGetter,
     getColors: biomeColorsGetter,
     landOnly: false
   },
   markets: {
-    label: "Market",
+    label: t("Market"),
     getId: cellId => pack.cells.market[cellId],
     getName: marketNameGetter,
     getColors: marketColorsGetter,
     landOnly: false
   },
   goods: {
-    label: "Good",
+    label: t("Good"),
     requires: "good",
     getId: (_cellId, contribution) => contribution.good!,
     getName: goodNameGetter,
@@ -137,7 +146,7 @@ const entitiesMap: Record<string, Dimension> = {
 
 const quantizationMap: Record<string, Metric> = {
   total_population: {
-    label: "Total population",
+    label: t("Total population"),
     quantize: cellId => getUrbanPopulation(cellId) + getRuralPopulation(cellId),
     aggregate: values => rn(sum(values)),
     formatTicks: value => si(value),
@@ -146,7 +155,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   urban_population: {
-    label: "Urban population",
+    label: t("Urban population"),
     quantize: getUrbanPopulation,
     aggregate: values => rn(sum(values)),
     formatTicks: value => si(value),
@@ -155,7 +164,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   rural_population: {
-    label: "Rural population",
+    label: t("Rural population"),
     quantize: getRuralPopulation,
     aggregate: values => rn(sum(values)),
     formatTicks: value => si(value),
@@ -164,7 +173,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   area: {
-    label: "Land area",
+    label: t("Land area"),
     quantize: cellId => getArea(pack.cells.area[cellId]),
     aggregate: values => rn(sum(values)),
     formatTicks: value => `${si(value)} ${getAreaUnit()}`,
@@ -173,8 +182,8 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   cells: {
-    label: "Cells",
-    hint: "Number of land cells",
+    label: t("Cells"),
+    hint: t("Number of land cells"),
     quantize: () => 1,
     aggregate: values => sum(values),
     formatTicks: value => value,
@@ -183,8 +192,8 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   burgs_number: {
-    label: "Settlements",
-    hint: "Number of settlements",
+    label: t("Burgs"),
+    hint: t("Number of burgs"),
     quantize: cellId => (pack.cells.burg[cellId] ? 1 : 0),
     aggregate: values => sum(values),
     formatTicks: value => value,
@@ -193,7 +202,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   average_elevation: {
-    label: "Average elevation",
+    label: t("Average elevation"),
     quantize: cellId => pack.cells.h[cellId],
     aggregate: values => mean(values)!,
     formatTicks: value => getHeight(value),
@@ -202,7 +211,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: false
   },
   max_elevation: {
-    label: "Maximum mean elevation",
+    label: t("Maximum mean elevation"),
     quantize: cellId => pack.cells.h[cellId],
     aggregate: values => max(values)!,
     formatTicks: value => getHeight(value),
@@ -211,7 +220,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: false
   },
   min_elevation: {
-    label: "Minimum mean elevation",
+    label: t("Minimum mean elevation"),
     quantize: cellId => pack.cells.h[cellId],
     aggregate: values => min(values)!,
     formatTicks: value => getHeight(value),
@@ -220,7 +229,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: false
   },
   average_temperature: {
-    label: "Annual mean temperature",
+    label: t("Annual mean temperature"),
     quantize: cellId => grid.cells.temp[pack.cells.g[cellId]],
     aggregate: values => mean(values)!,
     formatTicks: value => convertTemperature(value),
@@ -229,8 +238,8 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: false
   },
   max_temperature: {
-    label: "Annual max temperature",
-    hint: "Highest mean temperature of the year",
+    label: t("Annual max temperature"),
+    hint: t("Highest mean temperature of the year"),
     quantize: cellId => grid.cells.temp[pack.cells.g[cellId]],
     aggregate: values => max(values)!,
     formatTicks: value => convertTemperature(value),
@@ -239,8 +248,8 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: false
   },
   min_temperature: {
-    label: "Annual min temperature",
-    hint: "Lowest mean temperature of the year",
+    label: t("Annual min temperature"),
+    hint: t("Lowest mean temperature of the year"),
     quantize: cellId => grid.cells.temp[pack.cells.g[cellId]],
     aggregate: values => min(values)!,
     formatTicks: value => convertTemperature(value),
@@ -249,7 +258,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: false
   },
   average_precipitation: {
-    label: "Annual mean precipitation",
+    label: t("Annual mean precipitation"),
     quantize: cellId => grid.cells.prec[pack.cells.g[cellId]],
     aggregate: values => rn(mean(values)!),
     formatTicks: value => getPrecipitation(rn(value)),
@@ -258,8 +267,8 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   max_precipitation: {
-    label: "Annual max precipitation",
-    hint: "Highest mean precipitation of the year",
+    label: t("Annual max precipitation"),
+    hint: t("Highest mean precipitation of the year"),
     quantize: cellId => grid.cells.prec[pack.cells.g[cellId]],
     aggregate: values => rn(max(values)!),
     formatTicks: value => getPrecipitation(rn(value)),
@@ -268,8 +277,8 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   min_precipitation: {
-    label: "Annual min precipitation",
-    hint: "Lowest mean precipitation of the year",
+    label: t("Annual min precipitation"),
+    hint: t("Lowest mean precipitation of the year"),
     quantize: cellId => grid.cells.prec[pack.cells.g[cellId]],
     aggregate: values => rn(min(values)!),
     formatTicks: value => getPrecipitation(rn(value)),
@@ -278,7 +287,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   coastal_cells: {
-    label: "Number of coastal cells",
+    label: t("Number of coastal cells"),
     quantize: cellId => (pack.cells.t[cellId] === 1 ? 1 : 0),
     aggregate: values => sum(values),
     formatTicks: value => value,
@@ -287,7 +296,7 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   river_cells: {
-    label: "Number of river cells",
+    label: t("Number of river cells"),
     quantize: cellId => (pack.cells.r[cellId] ? 1 : 0),
     aggregate: values => sum(values),
     formatTicks: value => value,
@@ -296,12 +305,12 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   production_value: {
-    label: "Production value",
-    hint: "Worth of produced goods",
+    label: t("Production value"),
+    hint: t("Worth of produced goods"),
     provides: ["good"],
-    prepare: () => ({ biomeProduction: Goods.getBiomesProduction() }),
-    getContributions: (cellId, { biomeProduction }) => {
-      const produced = getCellProductionByGood(cellId, biomeProduction);
+    prepare: () => ({ rural: Output.getRural() }),
+    getContributions: (cellId, { rural }) => {
+      const produced = getCellProductionByGood(cellId, rural);
       const contributions: Contribution[] = [];
       for (const [goodId, units] of Object.entries(produced)) {
         const good = Goods.get(+goodId);
@@ -316,12 +325,12 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   production_units: {
-    label: "Production volume",
-    hint: "Units of goods produced",
+    label: t("Production volume"),
+    hint: t("Units of goods produced"),
     provides: ["good"],
-    prepare: () => ({ biomeProduction: Goods.getBiomesProduction() }),
-    getContributions: (cellId, { biomeProduction }) => {
-      const produced = getCellProductionByGood(cellId, biomeProduction);
+    prepare: () => ({ rural: Output.getRural() }),
+    getContributions: (cellId, { rural }) => {
+      const produced = getCellProductionByGood(cellId, rural);
       const contributions: Contribution[] = [];
       for (const [goodId, units] of Object.entries(produced)) contributions.push({ good: +goodId, value: units });
       return contributions;
@@ -333,8 +342,8 @@ const quantizationMap: Record<string, Metric> = {
     landOnly: true
   },
   burgs_profit: {
-    label: "Settlements profit",
-    hint: "Settlements profit from trade and manufacturing",
+    label: t("Burgs profit"),
+    hint: t("Burgs profit from trade and manufacturing"),
     quantize: cellId => {
       const burgId = pack.cells.burg[cellId];
       return burgId ? pack.burgs[burgId].product || 0 : 0;
@@ -358,11 +367,12 @@ const plotTypeMap: Record<
 let charts: ChartOptions[] = [];
 let chartedMap: number | undefined; // the map the charts were built for, by its creation stamp
 function open() {
+  if (options.app.mode) return;
   renderDialog();
   changeViewColumns();
   updateMetricInfo();
 
-  closeDialogs("#chartsOverview, .stable");
+  Dialog.closeAll("#chartsOverview, .stable");
 
   const currentMap = mapHistory.at(-1)?.created;
   if (chartedMap !== currentMap) {
@@ -373,17 +383,18 @@ function open() {
   if (!charts.length) addChart();
   else for (const chart of charts) renderChart(chart);
 
-  $("#chartsOverview").dialog({
-    title: "Data Charts",
+  Dialog.open("chartsOverview", {
+    resizable: true,
+    title: t("Data Charts"),
     width: "60vw",
     height: "auto",
     position: { my: "center", at: "center", of: "svg" },
-    close: handleClose
+    onClose: handleClose
   });
 }
 
 function renderDialog() {
-  destroyDialog("chartsOverview");
+  Dialog.destroy("chartsOverview");
   const entities = Object.entries(entitiesMap).map(([entity, { label }]): [string, string] => [entity, label]);
   const plotBy = Object.entries(quantizationMap).map(([plotBy, { label }]): [string, string] => [plotBy, label]);
 
@@ -393,48 +404,48 @@ function renderDialog() {
   const html = /* html */ `<div id="chartsOverview" class="dialog stable">
     <form id="chartsOverview__form">
       <div>
-        <button data-tip="Add a chart" type="submit">Plot</button>
+        <button data-tip="${t("Add")}" type="submit">${t("Plot")}</button>
 
-        <select data-tip="Select entity (y axis)" id="chartsOverview__entitiesSelect">
+        <select data-tip="${t("Select entity (y axis)")}" id="chartsOverview__entitiesSelect">
           ${createOptions(entities)}
         </select>
 
-        <label for="chartsOverview__plotBySelect" data-tip="Select metric to plot (x axis)">
-          <span>by</span>
+        <label for="chartsOverview__plotBySelect" data-tip="${t("Select metric to plot (x axis)")}">
+          <span>${t("by")}</span>
           <select id="chartsOverview__plotBySelect">
             ${createOptions(plotBy)}
           </select>
           <i id="chartsOverview__plotByInfo" class="icon-info-circled" style="display: none"></i>
         </label>
 
-        <label for="chartsOverview__groupBySelect" data-tip="Select entity to group by. If you don't need grouping, set it the same as the entity">
-          <span>grouped by</span>
+        <label for="chartsOverview__groupBySelect" data-tip="${t("Select entity to group by. If you don't need grouping, set it the same as the entity")}">
+          <span>${t("grouped by")}</span>
           <select id="chartsOverview__groupBySelect">
             ${createOptions(entities)}
           </select>
         </label>
 
-        <label data-tip="Sorting type" for="chartsOverview__sortingSelect">
-          <span>sorted</span>
+        <label data-tip="${t("Sorting type")}" for="chartsOverview__sortingSelect">
+          <span>${t("sorted")}</span>
           <select id="chartsOverview__sortingSelect">
-            <option value="value">by value</option>
-            <option value="name">by name</option>
-            <option value="natural">naturally</option>
+            <option value="value">${t("by value")}</option>
+            <option value="name">${t("by name")}</option>
+            <option value="natural">${t("naturally")}</option>
           </select>
         </label>
       </div>
 
       <div>
-        <label data-tip="Select chart type" for="chartsOverview__chartType">
-          <span>Type</span>
+        <label data-tip="${t("Select chart type")}" for="chartsOverview__chartType">
+          <span>${t("Type")}</span>
           <select id="chartsOverview__chartType">
-            <option value="stackedBar" selected>Stacked Bar</option>
-            <option value="normalizedStackedBar">Normalized Bar</option>
+            <option value="stackedBar" selected>${t("Stacked Bar")}</option>
+            <option value="normalizedStackedBar">${t("Normalized Bar")}</option>
           </select>
         </label>
 
-        <label data-tip="Show the charts in 1, 2, 3 or 4 columns" for="chartsOverview__viewColumns">
-          <span>Columns</span>
+        <label data-tip="${t("Show the charts in 1, 2, 3 or 4 columns")}" for="chartsOverview__viewColumns">
+          <span>${t("Columns")}</span>
           <select id="chartsOverview__viewColumns">
             <option value="1" selected>1</option>
             <option value="2">2</option>
@@ -443,9 +454,9 @@ function renderDialog() {
           </select>
         </label>
 
-        <label data-tip="Exclude the zero element from results (id 0, e.g. the neutral polity)" for="chartsOverview__excludeNeutral">
+        <label data-tip="${t("Exclude zero element from the results (id 0, e.g. the neutral state)")}" for="chartsOverview__excludeNeutral">
           <input id="chartsOverview__excludeNeutral" type="checkbox" class="native" />
-          <span>Exclude neutral</span>
+          <span>${t("Exclude neutral")}</span>
         </label>
       </div>
     </form>
@@ -464,7 +475,7 @@ function renderDialog() {
   ensureEl("chartsOverview__viewColumns").addEventListener("change", changeViewColumns);
   ensureEl("chartsOverview__plotBySelect").addEventListener("change", updateMetricInfo);
 
-  document.getElementById("chartsOverviewStyle")?.remove();
+  findEl("chartsOverviewStyle")?.remove();
   const style = document.createElement("style");
   style.id = "chartsOverviewStyle";
   style.textContent = /* css */ `
@@ -561,17 +572,18 @@ function addChart(event?: Event) {
   };
   const incompatible = [entity, groupBy].find(lacksTag);
   if (incompatible) {
-    tip(
-      `${plotByLabel} cannot be broken down by ${entitiesMap[incompatible].label.toLowerCase()}`,
-      false,
-      "error",
-      4000
+    toast(
+      t("{{plot}} cannot be broken down by {{group}}", {
+        plot: plotByLabel,
+        group: entitiesMap[incompatible].label.toLowerCase()
+      }),
+      "error"
     );
     return;
   }
 
   if (!stackable && groupBy !== entity) {
-    tip(`Grouping is not supported for ${plotBy}`, false, "warn", 4000);
+    toast(t("Grouping is not supported for {{plot}}", { plot: plotBy }), "warn");
     groupBy = entity;
   }
 
@@ -610,7 +622,13 @@ function renderChart({ id, entity, plotBy, groupBy, sorting, type, excludeNeutra
     ? cellId => getContributions(cellId, ctx!)
     : cellId => [{ value: quantize!(cellId) }];
 
-  const title = `${capitalize(entity)} by ${plotByLabel}${noGrouping ? "" : ` grouped by ${groupLabel}`}`;
+  const title = noGrouping
+    ? t("{{- metric}} by {{- entity}}", { metric: plotByLabel, entity: entityLabel })
+    : t("{{- metric}} by {{- entity}}, grouped by {{- group}}", {
+        metric: plotByLabel,
+        entity: entityLabel,
+        group: groupLabel
+      });
 
   const tooltip = (entityName: string, group: string, value: number, percentage: number) => {
     const entityTip = `${entityLabel}: ${entityName}`;
@@ -768,8 +786,7 @@ function createStackedBarChart(
   );
   const getTooltip = ({ i }: { i: number }) => tooltip(Y[i], Z[i], X[i], X[i] / totalZ[Y[i]]);
 
-  bar.append("title").text(d => getTooltip(d).join("\r\n"));
-  bar.on("mouseover", (_event, d) => tip(getTooltip(d).join(". ")));
+  bar.attr("data-tip", d => getTooltip(d).join(". "));
 
   svg
     .append("g")
@@ -823,13 +840,13 @@ function insertChart(id: number, sortedData: ChartDatum[], $chart: SVGSVGElement
   const figureNo = $chartContainer.childElementCount + 1;
   $caption.innerHTML = /* html */ `
     <div>
-      <strong>Figure ${figureNo}</strong>. ${title}
+      <strong>${t("Figure {{number}}", { number: figureNo })}</strong>. ${title}
     </div>
     <div>
-      <button data-tip="Download chart data as a text file (.csv)" class="icon-download"></button>
-      <button data-tip="Download the chart as a PNG image" class="icon-export"></button>
-      <button data-tip="Download the chart in SVG format (vector, opens in a browser or Inkscape)" class="icon-chart-bar"></button>
-      <button data-tip="Remove the chart" class="icon-trash"></button>
+      <button data-tip="${t("Download the chart data as a CSV file")}" class="icon-download"></button>
+      <button data-tip="${t("Download the chart as a PNG image")}" class="icon-export"></button>
+      <button data-tip="${t("Download the chart in SVG format (vector, opens in a browser or Inkscape)")}" class="icon-chart-bar"></button>
+      <button data-tip="${t("Remove")}" class="icon-trash"></button>
     </div>
   `;
 
@@ -839,15 +856,19 @@ function insertChart(id: number, sortedData: ChartDatum[], $chart: SVGSVGElement
   $chartContainer.appendChild($figure);
 
   const downloadChartData = () => {
-    const name = `${getFileName(title)}.csv`;
-    const headers = "Name,Group,Value\n";
-    const values = sortedData.map(({ name, group, value }) => `${name},${group},${value}`).join("\n");
-    downloadFile(headers + values, name);
+    const rows = sortedData.map(({ name, group, value }) => [name, group, value]);
+    Csv.download(title, ["Name", "Group", "Value"], rows);
   };
 
   const downloadChartSvg = () => {
     const name = `${getFileName(title)}.svg`;
-    downloadFile($chart.outerHTML, name);
+    const clone = $chart.cloneNode(true) as SVGSVGElement;
+    for (const bar of clone.querySelectorAll("[data-tip]")) {
+      const hover = document.createElementNS("http://www.w3.org/2000/svg", "title"); // the file has no app tooltip
+      hover.textContent = bar.getAttribute("data-tip");
+      bar.append(hover);
+    }
+    downloadFile(clone.outerHTML, name);
   };
 
   // rasterize the SVG onto a canvas for users unfamiliar with the vector format
@@ -897,13 +918,12 @@ function changeViewColumns() {
 }
 
 function updateDialogPosition() {
-  updateDialog("chartsOverview", { position: { my: "center", at: "center", of: "svg", collision: "fit" } });
+  Dialog.update("chartsOverview", { position: { my: "center", at: "center", of: "svg" } });
 }
 
 function handleClose() {
-  $("#chartsOverview").dialog("destroy");
-  ensureEl("chartsOverview").remove();
-  document.getElementById("chartsOverviewStyle")?.remove();
+  Dialog.destroy("chartsOverview");
+  findEl("chartsOverviewStyle")?.remove();
 }
 
 // config
@@ -960,11 +980,11 @@ function goodNameGetter(i: string | number): string {
 }
 
 function goodColorsGetter(): Record<string, string> {
-  return Object.fromEntries((pack.goods || []).map(g => [g.name || EMPTY_NAME, g.color || NEUTRAL_COLOR]));
+  return Object.fromEntries(options.map.goods.map(g => [g.name || EMPTY_NAME, g.color || NEUTRAL_COLOR]));
 }
 
-function getCellProductionByGood(cellId: number, biomeProduction: BiomeProduction): Record<number, number> {
-  const produced = Production.getCellProduction(cellId, biomeProduction);
+function getCellProductionByGood(cellId: number, rural: Record<number, number>[]): Record<number, number> {
+  const produced = { ...rural[cellId] };
   const burgId = pack.cells.burg[cellId];
   if (burgId) {
     const urban = Production.getBurgProduction(pack.burgs[burgId]);

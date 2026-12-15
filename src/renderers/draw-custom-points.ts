@@ -1,15 +1,17 @@
-import { viewport } from "@/components/viewport";
+import { Icons } from "@/model/icons";
+import { viewport } from "@/renderers/viewport/viewport";
 import type { CustomPointEntity, CustomPointLayer } from "@/types/custom-layers";
-import { ensureEl, findEl, rn } from "@/utils";
+import { ensureEl, findEl } from "@/utils/node-utils";
+import { rn } from "@/utils/number-utils";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const safeColor = (value: string | undefined, fallback: string) =>
   value && /^#[\da-f]{6}$/i.test(value) ? value : fallback;
 const isImageIcon = (value: string) => /^(https?:\/\/|data:image\/)/i.test(value);
 
-function getPointSize(layer: CustomPointLayer): number {
+function getPointSize(layer: CustomPointLayer, scale = viewport.scale): number {
   const size = layer.size ?? 30;
-  return layer.resizeOnZoom === false ? size : Math.max(rn(size / 5 + 24 / viewport.scale, 2), 1);
+  return layer.resizeOnZoom === false ? size : Math.max(rn(size / 5 + 24 / scale, 2), 1);
 }
 
 function positionPoint(point: SVGSVGElement, entity: CustomPointEntity, size: number): void {
@@ -28,9 +30,23 @@ function drawPoint(layer: CustomPointLayer, entity: CustomPointEntity): SVGSVGEl
   positionPoint(point, entity, size);
   point.setAttribute("aria-label", entity.name);
   point.style.overflow = "visible";
+  point.style.cursor = "pointer";
 
   const iconValue = entity.icon || layer.icon;
-  if (isImageIcon(iconValue)) {
+  const color = safeColor(entity.color, safeColor(layer.color, "#7c4d8b"));
+  if (Icons.kind(iconValue)) {
+    const icon = document.createElementNS(SVG_NS, "use");
+    icon.setAttribute("href", Icons.href(iconValue));
+    icon.setAttribute("x", "3");
+    icon.setAttribute("y", "1");
+    icon.setAttribute("width", "24");
+    icon.setAttribute("height", "24");
+    const paint = Icons.paint(iconValue);
+    icon.setAttribute("fill", paint.fill === "none" ? "none" : color);
+    if (paint.stroke) icon.setAttribute("stroke", color);
+    if (paint.strokeWidth !== undefined) icon.setAttribute("stroke-width", String(paint.strokeWidth));
+    point.append(icon);
+  } else if (isImageIcon(iconValue)) {
     const icon = document.createElementNS(SVG_NS, "image");
     icon.setAttribute("x", "3");
     icon.setAttribute("y", "1");
@@ -46,16 +62,15 @@ function drawPoint(layer: CustomPointLayer, entity: CustomPointEntity): SVGSVGEl
     icon.setAttribute("font-size", "22px");
     icon.setAttribute("text-anchor", "middle");
     icon.setAttribute("dominant-baseline", "middle");
-    icon.setAttribute("fill", safeColor(entity.color, safeColor(layer.color, "#7c4d8b")));
+    icon.setAttribute("fill", color);
     icon.textContent = iconValue;
     point.append(icon);
   }
   return point;
 }
 
-export function resizeCustomPoints(): void {
-  const root = findEl<SVGGElement>("customPoints");
-  if (!root) return;
+export function resizeCustomPoints(root = findEl<SVGGElement>("customPoints"), scale = viewport.scale): void {
+  if (!root?.firstElementChild) return;
   const points = new Map(
     Array.from(root.querySelectorAll<SVGSVGElement>("[data-custom-point-id]")).map(point => [
       point.dataset.customPointId,
@@ -64,7 +79,7 @@ export function resizeCustomPoints(): void {
   );
 
   for (const layer of pack.customLayers ?? []) {
-    const size = getPointSize(layer);
+    const size = getPointSize(layer, scale);
     for (const entity of layer.entities) {
       const point = points.get(entity.id);
       if (point) positionPoint(point, entity, size);

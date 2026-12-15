@@ -34,18 +34,24 @@ To report a problem or propose a feature, see [Reporting bugs and suggesting ide
 [River Editor](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/River-Editor) ·
 [Coastline Editor](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Coastline-Editor) ·
 [Geographical Features overview](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Geographical-Features-Overview) ·
-[Wrap Tool](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Wrap-Tool)
+[Wrap Tool](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Wrap-Tool) ·
+[Advanced options: hex and other cell grids](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Advanced-options)
 
 **Appearance and performance**
 [Map embellishments](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Map-embellishments) ·
+[Icons](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Icons) ·
+[Emblems](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Emblems) ·
 [Performance settings](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Performance-settings)
 
 **World building**
 [Culture sets](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Culture-sets) ·
 [Culture types](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Culture-types) ·
+[Development](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Development) ·
+[Names and name bases](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Names) ·
 [Markers](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Markers) ·
 [Journeys](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Journeys) ·
-[Goods spread functions](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Goods-spread-functions) ·
+[Chronicle](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Chronicle) ·
+[Economy](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Economy) ·
 [Military Forces](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Military-Forces) ·
 [Battle Simulator](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Battle-Simulator) ·
 [Scale and distance](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Scale-and-distance)
@@ -55,6 +61,7 @@ To report a problem or propose a feature, see [Reporting bugs and suggesting ide
 [Install with Nix](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Install-with-Nix) ·
 [Working offline](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Working-offline) ·
 [URL parameters](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/URL-parameters) ·
+[Data import](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Data-import) ·
 [GIS data export](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/GIS-data-export) ·
 [Ollama text generation](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Ollama-text-generation) ·
 [Dependencies](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Dependencies) ·

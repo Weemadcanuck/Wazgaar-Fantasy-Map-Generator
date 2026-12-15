@@ -1,9 +1,13 @@
 import { color, curveBasisClosed, line } from "d3";
-import { Layers } from "@/components/layers";
+import { Icons } from "@/model/icons";
+import type { Layer } from "@/renderers/layer";
+import { Layers } from "@/renderers/layers";
 import { boundsIntersect, ViewportLayers, type ViewportRenderContext } from "@/renderers/viewport/viewport-renderer";
-import type { PackedGraph } from "@/types/PackedGraph";
-import { rn } from "@/utils/numberUtils";
-import { getIsolines } from "@/utils/pathUtils";
+import type { PackedGraph } from "@/types/packed-graph";
+import { log } from "@/utils/logger";
+import { rn } from "@/utils/number-utils";
+import { getIsolines } from "@/utils/path-utils";
+import { escapeHtml } from "@/utils/string-utils";
 
 type Bounds = Omit<ViewportRenderContext["bounds"], "scale">;
 
@@ -13,10 +17,10 @@ let sourcePack: PackedGraph | null = null;
 let sourceMarkets: Uint16Array | null = null;
 
 export function drawMarkets(): void {
-  TIME && console.time("drawMarkets");
+  log.time("drawMarkets");
   buildTerritories();
   layer.render();
-  TIME && console.timeEnd("drawMarkets");
+  log.timeEnd("drawMarkets");
 }
 
 function buildTerritories(): void {
@@ -44,24 +48,37 @@ function buildTerritories(): void {
 }
 
 /** Layer teardown: drop the cached scene and the drawn content */
-export function removeMarkets(): void {
+export function removeMarkets(layer: Layer): void {
   sourcePack = null;
   sourceMarkets = null;
   territories.clear();
-  document.getElementById("markets")?.replaceChildren();
+  layer.getEl().replaceChildren();
 }
 
 function reconcileMarkets({ root, bounds }: ViewportRenderContext): void {
-  const container = root.querySelector<SVGGElement>("#markets");
+  const container = Layers.get("markets").find(root);
   if (!container || !Layers.isOn("markets")) return;
   if (sourcePack !== pack || sourceMarkets !== pack.cells.market) buildTerritories();
 
-  const { size, fontSize: baseFont, icon } = styles.markets.options;
+  const { size, iconSize: baseSize, icon } = styles.markets.options;
   const radius = Math.max(rn(size + 1 / bounds.scale, 2), 2);
-  const fontSize = Math.max(rn(baseFont + 1 / bounds.scale, 2), 2);
+  const iconSize = Math.max(rn(baseSize + 1 / bounds.scale, 2), 2);
   const strokeWidth = rn(radius / 8, 2);
-  const padding = Math.max(radius + strokeWidth / 2, fontSize);
+  // a pin: an upside-down triangle, tip on the center burg, the icon in its incircle of `radius`
+  const halfWidth = radius * Math.sqrt(3);
+  const pinHeight = radius * 3;
+  const href = escapeHtml(Icons.href(icon));
+  const paint = Icons.paintAttributes(icon);
   const markup: string[] = [];
+
+  const renderPin = (x: number, y: number, fill: string, stroke: string) => {
+    const top = rn(y - pinHeight, 2);
+    const pin = `M${x},${y}L${rn(x - halfWidth, 2)},${top}L${rn(x + halfWidth, 2)},${top}Z`;
+    const icon = href
+      ? `<use href="${href}" x="${rn(x - iconSize / 2, 2)}" y="${rn(y - 2 * radius - iconSize / 2, 2)}" width="${iconSize}" height="${iconSize}" fill-opacity="1"${paint}/>`
+      : "";
+    return /*html*/ `<path class="pin" d="${pin}" fill="${fill}" fill-opacity="1" stroke="${stroke}" stroke-width="${strokeWidth}"/>${icon}`;
+  };
 
   for (const market of pack.markets) {
     const territory = territories.get(market.i);
@@ -70,7 +87,7 @@ function reconcileMarkets({ root, bounds }: ViewportRenderContext): void {
     const showCenter =
       center &&
       boundsIntersect(
-        { x0: center.x - padding, y0: center.y - padding, x1: center.x + padding, y1: center.y + padding },
+        { x0: center.x - halfWidth, y0: center.y - pinHeight, x1: center.x + halfWidth, y1: center.y },
         bounds
       );
     if (!showTerritory && !showCenter) continue;
@@ -81,12 +98,9 @@ function reconcileMarkets({ root, bounds }: ViewportRenderContext): void {
     const territoryMarkup = showTerritory
       ? /*html*/ `<clipPath id="market-clip-${market.i}"><path d="${territory.path}"/></clipPath>
         <path class="fill" d="${territory.path}" fill="${fill}" stroke="none"/>
-        <path class="border" d="${territory.path}" fill="none" stroke="${stroke}" stroke-width="0.7" clip-path="url(#market-clip-${market.i})"/>`
+        <path class="border" d="${territory.path}" fill="none" stroke="${stroke}" clip-path="url(#market-clip-${market.i})"/>`
       : "";
-    const centerMarkup = showCenter
-      ? /*html*/ `<circle cx="${center.x}" cy="${center.y}" r="${radius}" fill="${fill}" fill-opacity="1" stroke="${stroke}" stroke-width="${strokeWidth}"/>
-        <text x="${center.x}" y="${center.y}" text-anchor="middle" dominant-baseline="central" font-size="${fontSize}px" fill-opacity="1">${icon}</text>`
-      : "";
+    const centerMarkup = showCenter ? renderPin(center.x, center.y, fill, stroke) : "";
 
     const marker = /*html*/ `<g id="market${market.i}" data-id="${market.i}">${territoryMarkup}${centerMarkup}</g>`;
     markup.push(marker);
@@ -108,7 +122,7 @@ function onMarketHover(event: MouseEvent): void {
 }
 
 export function highlightMarketOn(marketId: number | string): void {
-  const group = document.querySelector(`#markets #market${marketId}`);
+  const group = Layers.get("markets").find()?.querySelector(`#market${marketId}`);
   const path = group?.querySelector<SVGPathElement>("path.fill");
   if (!path) return;
   group!.querySelector(".highlight")?.remove();
@@ -130,7 +144,7 @@ export function highlightMarketOn(marketId: number | string): void {
 }
 
 export function highlightMarketOff(marketId: number | string): void {
-  const path = document.querySelector<SVGPathElement>(`#markets #market${marketId} .highlight`);
+  const path = Layers.get("markets").find()?.querySelector<SVGPathElement>(`#market${marketId} .highlight`);
   if (!path) return;
   const { fillOpacity, strokeWidth } = getComputedStyle(path);
   for (const animation of path.getAnimations()) animation.cancel();

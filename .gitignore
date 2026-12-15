@@ -6,6 +6,7 @@
 /dist
 /coverage
 /playwright-report
+/blob-report
 /test-results
 /_bmad
 /_bmad-output
@@ -20,7 +21,7 @@
 # nix build output
 /result
 /result-*
+.vitest/
 
-# Local integration verification
-/work/
-/integration-*.txt
+# economy tuner: exported maps, bundle, results
+scripts/economy-tuner/.cache/

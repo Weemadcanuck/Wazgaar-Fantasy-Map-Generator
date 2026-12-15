@@ -1,0 +1,20 @@
+.point-editor { overflow-wrap: anywhere; }
+.point-editor :is(input, textarea, select) { box-sizing: border-box; max-width: 100%; }
+.dialog.point-editor > div { width: auto; }
+.point-editor input.native { vertical-align: middle; }
+.point-editor textarea { display: block; margin-top: .3em; }
+.custom-layers-toolbar, .custom-layer-summary, .custom-point-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45em;
+  padding: .35em 0;
+}
+.custom-layers-toolbar select, .custom-point-name { flex: 1 1 7em; min-width: 0; }
+.custom-layer-summary { gap: 1em; margin: .45em 0; }
+.custom-layer-swatch, .custom-point-icon { width: 1.6em; text-align: center; font-size: 1.3em; }
+.custom-point-row { border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.custom-point-authority, .custom-point-id { font-size: .9em; opacity: .85; }
+#customPointsBody { max-height: 44vh; overflow: auto; }
+#customLayerCount { flex: 1; }
+.custom-point-fields input:not([type="checkbox"]) { width: 55%; }

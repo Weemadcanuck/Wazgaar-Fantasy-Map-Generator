@@ -1,415 +1,185 @@
-import { Layers } from "@/components/layers";
-import { viewport } from "@/components/viewport";
-import type { ReliefIcon } from "@/generators/relief-generator";
-import { PerformanceMetrics } from "@/renderers/viewport/performance-metrics";
+import type { IconSetId } from "@/model/icon-sets";
+import { Icons } from "@/model/icons";
+import type { ReliefIcon } from "@/model/physical/relief-generator";
+import { Relief } from "@/model/physical/relief-generator";
+import type { Layer } from "@/renderers/layer";
+import { Layers } from "@/renderers/layers";
 import {
-  type ViewportBounds,
+  type Box,
+  boundsIntersect,
+  Scene,
   ViewportLayers,
   type ViewportRenderContext
 } from "@/renderers/viewport/viewport-renderer";
-import { ReliefCoverage } from "./relief/relief-coverage";
-import {
-  planReliefTiles,
-  ReliefRasterCache,
-  type ReliefTile,
-  rasterizeReliefTile,
-  reliefTileSvg,
-  TILE_SIZE
-} from "./relief/relief-raster";
+import { log } from "@/utils/logger";
+import { findEl } from "@/utils/node-utils";
+import { escapeHtml } from "@/utils/string-utils";
+import { prepareReliefPreviews, reliefPreview, stopReliefPreviews } from "./relief-previews";
 
-export type ReliefMutation = { type: "geometry" | "appearance"; icon: ReliefIcon } | { type: "order" | "structure" };
-
-interface LiveIcon extends ReliefIcon {
+/** an icon as drawn: `id` is its index in `pack.relief`, the box is the drawn one */
+interface ReliefShape extends Box {
   id: string;
-  node: SVGUseElement;
+  href: string;
+  x: number;
+  y: number;
+  size: number;
 }
 
-const ids = new WeakMap<ReliefIcon, string>();
-const ICON_FIELDS = ["icon", "x", "y", "s"] as const;
-const nodes = new Map<ReliefIcon, LiveIcon>();
-const lookup = new Map<string, ReliefIcon>();
-let nextId = 0;
-let owner: typeof pack | null = null;
-let liveRoot: Element | null = null;
-let editing = false;
-let rasterVisible = false;
-let rasterDefinitions: Element | null = null;
-const coverage = new ReliefCoverage();
-let rasterMixed = false;
-let displayScale = 0;
-let rasterReason = "not drawn";
-let hiddenSignature: string | null = null;
-// Keep the original preference key for compatibility. Set to "off" and reload to use SVG only.
-const rasterEnabled = typeof localStorage !== "undefined" && localStorage.getItem("reliefRasterPrototype") !== "off";
-const raster = new ReliefRasterCache(
-  async (tile, signal) => {
-    const start = performance.now();
-    const measure = PerformanceMetrics.active
-      ? (phase: string, start: number, duration: number) =>
-          PerformanceMetrics.record({
-            layer: "relief",
-            reason: "tile generation",
-            phase,
-            start,
-            duration,
-            tileKey: tile.key,
-            tilePixels: tile.pixels
-          })
-      : undefined;
-    const svg = reliefTileSvg(tile, pack.relief ?? [], rasterDefinitions!);
-    measure?.("SVG prepare", start, performance.now() - start);
-    const result = await rasterizeReliefTile(svg, tile.pixels, signal, measure);
-    if (PerformanceMetrics.active)
-      PerformanceMetrics.record({
-        layer: "relief",
-        reason: "tile generation",
-        phase: "raster tile",
-        start,
-        duration: performance.now() - start,
-        tileKey: tile.key,
-        tilePixels: tile.pixels,
-        created: 1
-      });
-    return result;
-  },
-  () => {
-    // Keep the current mixed coverage stable during decoding: repeated clip updates delay tile generation.
-    reportReliefDisplay();
-    const { ready, requested } = raster.progress;
-    if (ready === requested || raster.failed) ViewportLayers.invalidate("relief", "raster coverage ready");
-  }
-);
-const layer = ViewportLayers.register({
-  id: "relief",
-  render: reconcileRelief,
-  isActive: () => Layers.isOn("relief"),
-  scaleSensitive: true,
-  viewportSensitive: () => rasterEnabled && !editing && viewport.scale <= 2
-});
+const scene = new Scene<ReliefShape>(); // an erased layer has no scene, an empty one still draws
+const layer = ViewportLayers.register({ id: "relief", render: reconcileRelief });
+const rendered = new WeakMap<Element, ReliefShape>();
+let drawId = 0;
+let preparing = false;
+let frameId: number | null = null;
 
-export function getReliefRenderStatus() {
-  return {
-    enabled: rasterEnabled,
-    mode: rasterVisible ? (rasterMixed ? "mixed" : "raster") : "SVG",
-    editing,
-    cacheBytes: raster.bytes,
-    ...raster.diagnostics,
-    displayedRasterTiles: rasterVisible ? coverage.imageCount : 0,
-    failed: raster.failed,
-    reason: rasterReason,
-    ...raster.progress
-  };
+/** the icon sets the layer draws with */
+export const getReliefIconSets = (): IconSetId[] =>
+  Relief.requiredIconSets(pack.relief ?? [], styles.relief.options.set);
+
+function setPreparing(value: boolean): void {
+  preparing = value;
+  const status = findEl("reliefRenderStatus");
+  if (status) status.hidden = !value;
 }
 
-export function setReliefEditing(value: boolean): void {
-  editing = value;
-  if (value) raster.pause();
-  layer.render();
-}
+export async function drawRelief(): Promise<void> {
+  if (!pack.relief || pack.reliefPending) Relief.generate();
+  const id = ++drawId;
+  setPreparing(true);
+  try {
+    const shapes = buildShapes();
+    scene.replace(shapes); // drawn from now: an export meanwhile takes the relief and loads its icons
+    const sets = getReliefIconSets();
+    if (!Icons.areSettled(sets)) await Icons.loadAll(sets); // settled icons draw at once, within the caller's log group
 
-function invalidateRaster(): void {
-  hiddenSignature = null;
-  raster.clear();
-  rasterDefinitions = null;
-}
-
-function tryRaster(
-  terrain: Element,
-  context: ViewportRenderContext
-): { vectorRoot: Element; missing: ReliefTile[] } | null {
-  rasterReason = !rasterEnabled
-    ? "disabled"
-    : editing
-      ? "editing"
-      : context.bounds.scale > 2
-        ? "close zoom"
-        : !pack.relief?.length
-          ? "empty"
-          : raster.failed
-            ? "tile failure"
-            : "warming";
-  if (rasterReason !== "warming") return null;
-  const definitions = document.querySelector("#defs-relief");
-  if (!definitions) {
-    rasterReason = "missing symbols";
-    return null;
-  }
-  const dpr = window.devicePixelRatio || 1;
-  if (displayScale !== dpr) {
-    invalidateRaster();
-    displayScale = dpr;
-  }
-  // Raster coverage follows the actual visible viewport. The scheduler reconciles each distant pan.
-  const tiles = planReliefTiles(ViewportLayers.getVisibleBounds(), pack.relief, dpr);
-  if (!tiles) {
-    raster.pause();
-    rasterReason =
-      Math.ceil(TILE_SIZE * Math.max(1, dpr) * Math.max(1, Math.ceil(context.bounds.scale * 2) / 2)) > 2048
-        ? "tile size limit"
-        : "visible viewport exceeds cache budget";
-    return null;
-  }
-  rasterDefinitions ??= definitions;
-  raster.request(tiles);
-  const { ready, missing } = raster.coverage;
-  if (!ready.length && tiles.length) return null;
-  const vectorRoot = coverage.render(terrain, ready, missing);
-  rasterVisible = true;
-  rasterMixed = missing.length > 0;
-  rasterReason = rasterMixed ? "warming" : "ready";
-  return { vectorRoot, missing };
-}
-
-export function drawRelief(): void {
-  if (!Layers.isOn("relief")) return void removeRelief();
-  // Only an unchanged hidden layer may reuse tiles; ordinary redraws still invalidate them.
-  if (hiddenSignature === null || hiddenSignature !== reliefSignature()) invalidateRaster();
-  hiddenSignature = null;
-  // An empty array is authored data. Only an absent field requests initial generation.
-  if (!pack.relief) Relief.generate();
-  layer.render();
-}
-
-export function redrawRelief(mutation: ReliefMutation = { type: "structure" }): void {
-  invalidateRaster();
-  // Read objects at flush time; edits do not rebuild a parallel scene or queue stale object snapshots.
-  ViewportLayers.invalidate("relief", `edit ${mutation.type}`);
-}
-
-export function getSceneReliefIcon(id: string): ReliefIcon | undefined {
-  if (owner !== pack || !Layers.isOn("relief")) return;
-  const data = lookup.get(id);
-  return data && pack.relief?.includes(data) ? data : undefined;
-}
-
-function reportReliefDisplay(): void {
-  if (rasterEnabled && document.body) {
-    let badge = document.getElementById("reliefRenderStatus");
-    if (!badge) {
-      badge = document.createElement("div");
-      badge.id = "reliefRenderStatus";
-      badge.style.cssText =
-        "position:fixed;left:12px;bottom:12px;z-index:10;pointer-events:none;background:#222c;color:#fff;padding:4px 8px;border-radius:4px;font:12px sans-serif";
-      document.body.append(badge);
+    if (id !== drawId) return;
+    const terrain = Layers.get("relief").find();
+    if (terrain) {
+      const pending = prepareReliefPreviews(terrain, shapes, redrawRelief);
+      if (pending) await pending;
     }
-    const { ready, requested } = raster.progress;
-    const label = rasterVisible
-      ? rasterMixed
-        ? `Relief: mixed ${ready}/${requested} tiles`
-        : "Relief: raster"
-      : rasterReason === "warming"
-        ? `Relief: loading tiles ${ready}/${requested}`
-        : `Relief: SVG (${rasterReason})`;
-    if (badge.textContent !== label) badge.textContent = label;
+  } finally {
+    if (id === drawId) setPreparing(false);
   }
-  if (PerformanceMetrics.active)
-    PerformanceMetrics.record({
-      layer: "relief",
-      phase: "display",
-      reason: rasterReason,
-      start: performance.now(),
-      duration: 0,
-      mode: rasterVisible ? (rasterMixed ? "mixed" : "raster") : "SVG",
-      cacheBytes: raster.bytes,
-      ...raster.diagnostics,
-      displayedRasterTiles: rasterVisible ? coverage.imageCount : 0,
-      readyTiles: raster.progress.ready,
-      requestedTiles: raster.progress.requested,
-      reusedHigherResolution: raster.progress.reusedHigherResolution
-    });
+  if (id !== drawId) return;
+  log.time("drawRelief");
+  layer.render();
+  log.timeEnd("drawRelief");
 }
 
-export function removeRelief(): void {
-  if (owner !== pack || liveRoot !== document.querySelector("#terrain")) invalidateRaster();
-  else if (raster.bytes) hiddenSignature ??= reliefSignature();
-  raster.pause();
-  rasterVisible = false;
-  rasterMixed = false;
-  coverage.reset();
-  rasterReason = "hidden";
-  reportReliefDisplay();
-  document.getElementById("reliefRenderStatus")?.remove();
-  nodes.clear();
-  lookup.clear();
-  document.querySelector("#terrain")?.replaceChildren();
-  // No relief-specific frame: the shared scheduler skips hidden work and direct draws consume it.
+export const redrawRelief = (): void => {
+  if (frameId !== null) return;
+  frameId = requestAnimationFrame(() => {
+    frameId = null;
+    Layers.draw("relief");
+  });
+};
+
+/** the icon a rendered `<use>` stands for: `data-id` is its index in `pack.relief` as of the last draw */
+export const getReliefIcon = (dataId: string): ReliefIcon | undefined => pack.relief?.[Number(dataId)];
+
+export function removeRelief(layer: Layer): void {
+  drawId++;
+  setPreparing(false);
+  stopReliefPreviews();
+  scene.invalidate();
+  layer.getEl().replaceChildren();
 }
 
-function reliefSignature(): string {
-  return JSON.stringify([
-    pack.relief?.map(({ icon, x, y, s }) => [icon, x, y, s]),
-    document.querySelector("#defs-relief")?.outerHTML
-  ]);
-}
+function buildShapes(): ReliefShape[] {
+  const { set, size } = styles.relief.options; // size is a render multiplier: the stored size stays as it is
+  const hrefs = new Map<string, string>(); // a map draws a handful of symbols thousands of times
 
-function runtimeId(data: ReliefIcon): string {
-  let id = ids.get(data);
-  if (!id) {
-    id = `relief-${++nextId}`;
-    ids.set(data, id);
-  }
-  return id;
-}
-
-function intersects(data: ReliefIcon, bounds: ViewportBounds): boolean {
-  return data.x <= bounds.x1 && data.y <= bounds.y1 && data.x + data.s >= bounds.x0 && data.y + data.s >= bounds.y0;
-}
-
-function createNode(data: ReliefIcon, terrain: Element): SVGUseElement {
-  const node = terrain.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "use");
-  node.setAttribute("href", `#${data.icon}`);
-  node.setAttribute("x", String(data.x));
-  node.setAttribute("y", String(data.y));
-  node.setAttribute("width", String(data.s));
-  node.setAttribute("height", String(data.s));
-  return node;
-}
-
-function updateNode(entry: LiveIcon, data: ReliefIcon): boolean {
-  let changed = false;
-  for (const key of ICON_FIELDS) {
-    if (entry[key] === data[key]) continue;
-    changed = true;
-    if (key === "icon") {
-      entry.icon = data.icon;
-      entry.node.setAttribute("href", `#${data.icon}`);
-    } else if (key === "s") {
-      entry.s = data.s;
-      entry.node.setAttribute("width", String(data.s));
-      entry.node.setAttribute("height", String(data.s));
-    } else {
-      entry[key] = data[key];
-      entry.node.setAttribute(key, String(data[key]));
+  return (pack.relief ?? []).map((icon, index) => {
+    const drawn = icon.s * size;
+    const shift = (drawn - icon.s) / 2; // scale around the icon's centre, so it stays on its cell point
+    const x = icon.x - shift;
+    const y = icon.y - shift;
+    const symbol = Relief.symbolId(icon, set);
+    let href = hrefs.get(symbol);
+    if (href === undefined) {
+      href = Icons.href(symbol);
+      hrefs.set(symbol, href);
     }
-  }
-  return changed;
+    return { id: String(index), href, x, y, size: drawn, x0: x, y0: y, x1: x + drawn, y1: y + drawn };
+  });
 }
 
-/** Use current source data even before a queued edit redraw. Never borrow live nodes or runtime keys. */
-export function renderReliefForExport(root: ParentNode, bounds = ViewportLayers.getVisibleBounds()): void {
-  const terrain = root.querySelector("#terrain");
+/** Keep the icons still in view, add the ones coming into it; the paint order stays the data order */
+function reconcileRelief({ root, bounds }: ViewportRenderContext): void {
+  const terrain = Layers.get("relief").find(root);
   if (!terrain) return;
-  const fragment = terrain.ownerDocument.createDocumentFragment();
-  if (Layers.isOn("relief")) {
-    for (const data of pack.relief ?? []) {
-      if (intersects(data, bounds)) fragment.append(createNode(data, terrain));
-    }
-  }
-  terrain.replaceChildren(fragment);
-}
+  if (!scene.valid || !Layers.isOn("relief")) return void terrain.replaceChildren();
 
-function reconcileRelief(context: ViewportRenderContext): void {
-  if (context.root !== document) {
-    renderReliefForExport(context.root, context.bounds);
+  const live = root === document;
+  // Zoom and load can ask for a redraw before the first batch of symbols is ready.
+  // A clone always takes the latest data, even while that batch is being prepared.
+  if (live && preparing) return;
+  const shapes = live ? scene.values() : buildShapes();
+  if (!live) terrain.replaceChildren(); // the clone may contain previews. Export from the original vector source.
+  const visible: ReliefShape[] = [];
+  for (const shape of shapes) {
+    if (!boundsIntersect(shape, bounds)) continue;
+    const preview = live && reliefPreview(shape.href, shape.size, bounds.scale);
+    visible.push(preview ? { ...shape, href: preview } : shape);
+  }
+  const visibleById = new Map(visible.map(shape => [shape.id, shape]));
+
+  const elements = new Map<string, Element>();
+  for (const child of Array.from(terrain.children)) {
+    const id = child.getAttribute("data-id");
+    const shape = id === null ? undefined : visibleById.get(id);
+    if (shape && child.tagName === (shape.href.startsWith("blob:") ? "image" : "use")) elements.set(shape.id, child);
+    else child.remove();
+  }
+
+  if (!elements.size) {
+    terrain.innerHTML = getMarkup(visible); // nothing kept: one parse
+    remember(terrain.children, visible);
     return;
   }
-  const terrain = document.querySelector("#terrain");
-  if (!terrain) return;
-  if (!Layers.isOn("relief")) return void removeRelief();
-  if (owner !== pack || liveRoot !== terrain) {
-    invalidateRaster();
-    rasterVisible = false;
-    rasterMixed = false;
-    coverage.reset();
-    nodes.clear();
-    lookup.clear();
-    terrain.replaceChildren();
-    owner = pack;
-    liveRoot = terrain;
-  }
 
-  const display = tryRaster(terrain, context);
-  if (!display && rasterVisible) {
-    terrain.replaceChildren();
-    coverage.reset();
-    rasterVisible = false;
-    rasterMixed = false;
-  }
-  if (editing || context.bounds.scale > 2) raster.pause();
-  reportReliefDisplay();
+  // the new icons are parsed in one go; each goes before the next kept one
+  const added = visible.filter(shape => !elements.has(shape.id));
+  const parsed = terrain.ownerDocument.createElementNS(terrain.namespaceURI, "g");
+  parsed.innerHTML = getMarkup(added);
+  const nodes = Array.from(parsed.children);
+  remember(nodes, added);
 
-  const start = PerformanceMetrics.active ? performance.now() : 0;
-  const source = pack.relief ?? [];
-  const vectorRoot = display?.vectorRoot ?? terrain;
-  const missingBounds = display?.missing.map(tile => ({
-    scale: context.bounds.scale,
-    x0: tile.x,
-    y0: tile.y,
-    x1: tile.x + TILE_SIZE,
-    y1: tile.y + TILE_SIZE
-  }));
-  const visible =
-    missingBounds?.length === 0
-      ? []
-      : source.filter(
-          data =>
-            intersects(data, context.bounds) &&
-            (!missingBounds || missingBounds.some(bounds => intersects(data, bounds)))
-        );
-  const visibleSet = new Set(visible);
-  const queryEnd = PerformanceMetrics.active ? performance.now() : 0;
-  let removed = 0;
-  let created = 0;
-  let retained = 0;
-  let updated = 0;
-  let moved = 0;
-
-  for (const [data, entry] of nodes) {
-    if (visibleSet.has(data)) continue;
-    entry.node.remove();
-    lookup.delete(entry.id);
-    nodes.delete(data);
-    removed++;
-  }
-
-  // Advancing a DOM cursor retains overlapping nodes, including when new icons enter between them.
-  let cursor = vectorRoot.firstElementChild;
-  for (const data of visible) {
-    let entry = nodes.get(data);
-    const existing = Boolean(entry);
-    if (!entry) {
-      const id = runtimeId(data);
-      const node = createNode(data, terrain);
-      node.dataset.id = id;
-      entry = { ...data, id, node };
-      nodes.set(data, entry);
-      lookup.set(id, data);
-      created++;
-    } else {
-      retained++;
-      if (updateNode(entry, data)) updated++;
+  let next: ChildNode | null = terrain.firstChild;
+  let n = 0;
+  for (const shape of visible) {
+    const element = elements.get(shape.id);
+    if (!element) {
+      terrain.insertBefore(nodes[n++], next);
+      continue;
     }
-    if (entry.node === cursor) cursor = cursor.nextElementSibling;
-    else {
-      vectorRoot.insertBefore(entry.node, cursor);
-      if (existing) moved++;
-    }
+    if (rendered.get(element) !== shape) update(element, shape); // the data or style changed since it was drawn
+    next = element.nextSibling;
   }
+}
 
-  if (PerformanceMetrics.active) {
-    const reason = context.reason ?? "unknown";
-    PerformanceMetrics.record({
-      layer: "relief",
-      reason,
-      phase: "scan",
-      start,
-      duration: queryEnd - start,
-      scanned: source.length,
-      candidates: source.length,
-      emitted: visible.length
-    });
-    PerformanceMetrics.record({
-      layer: "relief",
-      reason,
-      phase: "DOM",
-      start: queryEnd,
-      duration: performance.now() - queryEnd,
-      created,
-      removed,
-      retained,
-      updated,
-      moved,
-      live: vectorRoot.childElementCount
-    });
-  }
+function getMarkup(shapes: ReliefShape[]): string {
+  return shapes
+    .map(
+      ({ id, href, x, y, size }) =>
+        `<${href.startsWith("blob:") ? "image" : "use"} href="${escapeHtml(href)}" data-id="${id}" x="${x}" y="${y}" width="${size}" height="${size}"/>`
+    )
+    .join("");
+}
+
+function remember(elements: ArrayLike<Element>, shapes: ReliefShape[]): void {
+  for (let i = 0; i < shapes.length; i++) rendered.set(elements[i], shapes[i]);
+}
+
+function update(element: Element, shape: ReliefShape): void {
+  const previous = rendered.get(element);
+  rendered.set(element, shape);
+  const { href, x, y, size } = shape;
+  if (previous?.href === href && previous.x === x && previous.y === y && previous.size === size) return;
+  element.setAttribute("href", href);
+  element.setAttribute("x", String(x));
+  element.setAttribute("y", String(y));
+  element.setAttribute("width", String(size));
+  element.setAttribute("height", String(size));
 }

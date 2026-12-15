@@ -1,12 +1,14 @@
-import { ensureEl, getIsolines } from "@/utils";
+import type { Layer } from "@/renderers/layer";
+import { log } from "@/utils/logger";
+import { getIsolines } from "@/utils/path-utils";
 import { buildFillPaths } from "./isoline-fills";
 
-export function drawReligions(): void {
-  TIME && console.time("drawReligions");
+export function drawReligions(layer: Layer): void {
+  log.time("drawReligions");
   const { cells, religions } = pack;
 
   const isolines = getIsolines(pack, cellId => cells.religion[cellId], { fill: true, waterGap: true });
-  ensureEl("relig").innerHTML = buildFillPaths("religion", isolines, index => religions[index].color!);
+  layer.getEl().innerHTML = buildFillPaths("religion", isolines, index => religions[index].color!);
 
-  TIME && console.timeEnd("drawReligions");
+  log.timeEnd("drawReligions");
 }

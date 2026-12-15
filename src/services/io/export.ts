@@ -1,28 +1,34 @@
 import type { Selection } from "d3";
 import { select } from "d3";
-import { Layers } from "@/components/layers";
-import { tip } from "@/components/tooltips";
-import { viewport } from "@/components/viewport";
-import { restoreCoastalVectors } from "@/renderers/coastal-raster";
+import { Grid } from "@/model/graph/grid-generator";
+import { type IconSetId, IconSets } from "@/model/icon-sets";
+import { Icons } from "@/model/icons";
+import { Rivers } from "@/model/physical/river-generator";
+import { getCellPopulation, getFriendlyHeight } from "@/model/units";
+import { resizeCustomPoints } from "@/renderers/draw-custom-points";
 import { renderEmblemDefinitions } from "@/renderers/draw-emblems";
-import { renderReliefForExport } from "@/renderers/draw-relief-icons";
 import { drawScaleBar } from "@/renderers/draw-scalebar";
+import { HeightmapColorSchemes } from "@/renderers/heightmap/heightmap-color-schemes";
+import { Layers } from "@/renderers/layers";
+import { restoreOceanVectors } from "@/renderers/ocean-cache";
+import { viewport, ZOOMED_LAYERS, zoomFontSize } from "@/renderers/viewport/viewport";
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
 import { getUsedFonts, loadFontsAsDataURI } from "@/services/fonts";
+import { getFileName } from "@/services/io/file-name";
 import { savedMessage } from "@/services/platform";
-import {
-  connectVertices,
-  downloadFile,
-  ensureEl,
-  findEl,
-  getBase64,
-  getCellPopulation,
-  getCoordinates,
-  getFileName,
-  getFriendlyHeight,
-  rn,
-  unique
-} from "@/utils";
+import { showError } from "@/ui/error-dialog";
+import { restoreFeatureMaskBounds } from "@/ui/map/zoom";
+import { toast } from "@/ui/toasts";
+import { unique } from "@/utils/array-utils";
+import { getCoordinates } from "@/utils/common-utils";
+import { downloadFile, getBase64 } from "@/utils/file-utils";
+import { t } from "@/utils/i18n";
+import { log } from "@/utils/logger";
+import { ensureEl, findEl } from "@/utils/node-utils";
+import { rn } from "@/utils/number-utils";
+import { connectVertices } from "@/utils/path-utils";
+import { errorText } from "@/utils/string-utils";
+import { tileGrid } from "@/utils/tile-grid";
 import {
   convertBlurFilters,
   getReferencedDefinitions,
@@ -37,7 +43,7 @@ type MapSelection = Selection<SVGSVGElement, unknown, null, undefined>;
 const toGeoCoordinates = (x: number, y: number) =>
   getCoordinates(x, y, options.map.geography.coordinates, options.map.graph.width, options.map.graph.height, 4);
 
-export interface GetMapURLOptions {
+interface GetMapURLOptions {
   debug?: boolean;
   noLabels?: boolean;
   noWater?: boolean;
@@ -45,11 +51,22 @@ export interface GetMapURLOptions {
   noIce?: boolean;
   noVignette?: boolean;
   fullMap?: boolean;
+  region?: Region;
   noViewbox?: boolean; // accepted by some callers (view-3d); currently unused here
 }
 
+/** A map-space box drawn into an image of the given pixel size */
+export interface Region {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  width: number;
+  height: number;
+}
+
 async function exportToSvg(): Promise<void> {
-  TIME && console.time("exportToSvg");
+  log.time("exportToSvg");
   try {
     const url = await getMapURL("svg", { fullMap: true });
     const link = document.createElement("a");
@@ -58,199 +75,219 @@ async function exportToSvg(): Promise<void> {
     link.click();
 
     const message = savedMessage(link.download);
-    tip(message, true, "success", 5000);
+    toast(message, "success");
   } catch (error) {
-    ERROR && console.error(error);
-    tip(`SVG export failed: ${(error as Error)?.message || "Unknown error"}`, true, "error", 5000);
+    log.error(error);
+    showError(error, t("SVG export failed: {{error}}", { error: errorText(error) }));
   } finally {
-    TIME && console.timeEnd("exportToSvg");
+    log.timeEnd("exportToSvg");
   }
 }
 
-async function exportToPng(): Promise<void> {
-  TIME && console.time("exportToPng");
+function imageCanvas(width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width);
+  canvas.height = Math.round(height);
+  const ctx = canvas.getContext("2d");
+  if (
+    !ctx ||
+    !canvas.width ||
+    !canvas.height ||
+    canvas.width !== Math.round(width) ||
+    canvas.height !== Math.round(height)
+  )
+    throw new Error("Cannot allocate the image. Reduce the export scale.");
+  return { canvas, ctx };
+}
+
+async function loadImage(url: string) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
+}
+
+function encodeImage(canvas: HTMLCanvasElement, type = "image/png", quality?: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      blob => {
+        if (blob?.size) resolve(blob);
+        else reject(new Error("Could not encode the image. Reduce the export scale or split the map into tiles."));
+      },
+      type,
+      quality
+    );
+  });
+}
+
+const exportToPng = () => exportImage("png");
+const exportToJpeg = () => exportImage("jpeg");
+
+async function exportImage(format: "png" | "jpeg"): Promise<void> {
+  const png = format === "png";
+  const timer = png ? "exportToPng" : "exportToJpeg";
+  log.time(timer);
   try {
-    const url = await getMapURL("png");
     const resolution = options.app.export.pngResolution;
-    const link = document.createElement("a");
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d")!;
-    canvas.width = viewport.width * resolution;
-    canvas.height = viewport.height * resolution;
-
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(blob => {
-          if (!blob) return reject(new Error("Cannot render PNG image"));
-          resolve(blob);
-        }, "image/png");
-      };
-      img.onerror = () => reject(new Error("Cannot load map image for PNG export"));
-      img.src = url;
-    });
-
-    link.download = `${getFileName()}.png`;
-    link.href = window.URL.createObjectURL(blob);
-    link.click();
-    window.setTimeout(() => {
-      canvas.remove();
-      window.URL.revokeObjectURL(link.href);
-    }, 1000);
-
-    const message = `${savedMessage(link.download)}. You can set image scale in options`;
-    tip(message, true, "success", 5000);
+    const name = `${getFileName()}.${format}`;
+    const { canvas, ctx } = imageCanvas(viewport.width * resolution, viewport.height * resolution);
+    try {
+      const image = await loadImage(await getMapURL("png"));
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const quality = png ? undefined : Math.min(rn(1 - resolution / 20, 2), 0.92);
+      const blob = await encodeImage(canvas, `image/${format}`, quality);
+      downloadFile(blob, name, blob.type);
+      toast(png ? `${savedMessage(name)}. ${t("You can set image scale in options")}` : savedMessage(name), "success");
+    } finally {
+      canvas.width = 0;
+    }
   } catch (error) {
-    ERROR && console.error(error);
-    tip(`PNG export failed: ${(error as Error)?.message || "Unknown error"}`, true, "error", 5000);
+    log.error(error);
+    const text = errorText(error);
+    showError(
+      error,
+      png ? t("PNG export failed: {{error}}", { error: text }) : t("JPEG export failed: {{error}}", { error: text })
+    );
   } finally {
-    TIME && console.timeEnd("exportToPng");
+    log.timeEnd(timer);
   }
 }
 
-async function exportToJpeg(): Promise<void> {
-  TIME && console.time("exportToJpeg");
+/** A data URL of a map region at the requested scale. */
+async function getRegionImage(
+  region: Region,
+  scale = 2,
+  type: "image/png" | "image/jpeg" = "image/png"
+): Promise<string> {
+  const { canvas, ctx } = imageCanvas(region.width * scale, region.height * scale);
   try {
-    const url = await getMapURL("png");
-    const resolution = options.app.export.pngResolution;
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d")!;
-    canvas.width = viewport.width * resolution;
-    canvas.height = viewport.height * resolution;
-
-    const quality = Math.min(rn(1 - resolution / 20, 2), 0.92);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => {
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob(
-          blob => {
-            if (!blob) return reject(new Error("Cannot render JPEG image"));
-            resolve(blob);
-          },
-          "image/jpeg",
-          quality
-        );
-      };
-      img.onerror = () => reject(new Error("Cannot load map image for JPEG export"));
-      img.src = url;
-    });
-
-    const link = document.createElement("a");
-    link.download = `${getFileName()}.jpeg`;
-    link.href = window.URL.createObjectURL(blob);
-    link.click();
-    tip(savedMessage(link.download), true, "success", 7000);
-    window.setTimeout(() => window.URL.revokeObjectURL(link.href), 5000);
-  } catch (error) {
-    ERROR && console.error(error);
-    tip(`JPEG export failed: ${(error as Error)?.message || "Unknown error"}`, true, "error", 5000);
+    const image = await loadImage(await getMapURL("png", { region, noScaleBar: true, noVignette: true }));
+    if (type === "image/jpeg") {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL(type, 0.85);
+    if (data === "data:,") throw new Error("Cannot draw the map region");
+    return data;
   } finally {
-    TIME && console.timeEnd("exportToJpeg");
+    canvas.width = 0;
   }
 }
 
 async function exportToPngTiles(): Promise<void> {
   const status = ensureEl("tileStatus");
-  status.innerHTML = "Preparing files...";
-
-  const urlSchema = await getMapURL("tiles", { debug: true, fullMap: true });
-  await loadScript("libs/jszip.min.js");
-  const zip = new window.JSZip();
-
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d")!;
-  canvas.width = options.map.graph.width;
-  canvas.height = options.map.graph.height;
-
-  const imgSchema = new Image();
-  imgSchema.src = urlSchema;
-  await loadImage(imgSchema);
-
-  status.innerHTML = "Rendering schema...";
-  ctx.drawImage(imgSchema, 0, 0, canvas.width, canvas.height);
-  const blob = await canvasToBlob(canvas, "image/png");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  zip.file("schema.png", blob);
-
-  // download tiles
-  const url = await getMapURL("tiles", { fullMap: true });
-  const { cols: tilesX, rows: tilesY, scale } = options.app.export.tiles;
-  const tolesTotal = tilesX * tilesY;
-
-  const tileW = (options.map.graph.width / tilesX) | 0;
-  const tileH = (options.map.graph.height / tilesY) | 0;
-
-  const width = options.map.graph.width * scale;
-  const height = width * (tileH / tileW);
-  canvas.width = width;
-  canvas.height = height;
-
-  const img = new Image();
-  img.src = url;
-  await loadImage(img);
-
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-  function getRowLabel(row: number) {
-    const first = row >= alphabet.length ? alphabet[Math.floor(row / alphabet.length) - 1] : "";
-    const last = alphabet[row % alphabet.length];
-    return first + last;
-  }
-
-  for (let y = 0, row = 0, id = 1; y + tileH <= options.map.graph.height; y += tileH, row++) {
-    const rowName = getRowLabel(row);
-
-    for (let x = 0, cell = 1; x + tileW <= options.map.graph.width; x += tileW, cell++, id++) {
-      status.innerHTML = `Rendering tile ${rowName}${cell} (${id} of ${tolesTotal})...`;
-      ctx.drawImage(img, x, y, tileW, tileH, 0, 0, width, height);
-      const blob = await canvasToBlob(canvas, "image/png");
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      zip.file(`${rowName}${cell}.png`, blob);
+  if (status.getAttribute("aria-busy") === "true") return;
+  status.setAttribute("aria-busy", "true");
+  status.textContent = t("Preparing files...");
+  try {
+    const graph = options.map.graph;
+    const grid = tileGrid(graph, options.app.export.tiles);
+    const filename = `${getFileName()}.zip`;
+    const { default: JSZip } = await import("jszip");
+    const zip = new JSZip();
+    const { canvas, ctx } = imageCanvas(graph.width, graph.height);
+    try {
+      const schema = await loadImage(await getMapURL("tiles", { debug: true, fullMap: true }));
+      status.textContent = t("Rendering schema...");
+      ctx.drawImage(schema, 0, 0, canvas.width, canvas.height);
+      zip.file("schema.png", await encodeImage(canvas));
+    } finally {
+      canvas.width = 0;
     }
+
+    const image = await loadImage(await getMapURL("tiles", { fullMap: true }));
+    const tile = imageCanvas(grid.tileWidth, grid.tileHeight);
+    try {
+      let number = 0;
+      for (const { x, y, w, h, name } of grid.tiles()) {
+        status.textContent = t("Rendering tile {{tile}} ({{number}} of {{total}})...", {
+          tile: name,
+          number: ++number,
+          total: grid.count
+        });
+        tile.ctx.clearRect(0, 0, grid.tileWidth, grid.tileHeight);
+        tile.ctx.drawImage(image, x, y, w, h, 0, 0, grid.tileWidth, grid.tileHeight);
+        zip.file(`${name}.png`, await encodeImage(tile.canvas));
+      }
+    } finally {
+      tile.canvas.width = 0;
+    }
+
+    status.textContent = t("Zipping files...");
+    const archive = await zip.generateAsync({ type: "blob" });
+    status.textContent = t("Downloading the archive...");
+    downloadFile(archive, filename, "application/zip");
+    status.textContent = savedMessage("The .zip file");
+  } catch (error) {
+    log.error(error);
+    status.textContent = t("Tiles export failed");
+    showError(error, t("PNG tiles export failed: {{error}}", { error: errorText(error) }));
+  } finally {
+    status.removeAttribute("aria-busy");
   }
+}
 
-  status.innerHTML = "Zipping files...";
-  zip
-    .generateAsync({ type: "blob" })
-    .then((blob: Blob) => {
-      status.innerHTML = "Downloading the archive...";
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `${getFileName()}.zip`;
-      link.click();
-      link.remove();
+/** Capture map-carried art before waiting; missing built-ins are completed from immutable chunks. */
+function captureIconDefinitions(clone: SVGSVGElement, source: SVGSVGElement): () => Promise<void> {
+  const defs = clone.querySelector("defs")!;
+  const required = new Set<IconSetId>();
+  const missing = new Set<string>();
 
-      status.innerHTML = savedMessage("The .zip file");
-      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-    })
-    .catch((error: Error) => {
-      ERROR && console.error(error);
-      status.innerHTML = "Tiles export failed";
-      tip(`PNG tiles export failed: ${error?.message || "Unknown error"}`, true, "error", 5000);
-    });
+  const iconReferences = (root: ParentNode): string[] =>
+    Array.from(root.querySelectorAll("use")).flatMap(use =>
+      [use.getAttribute("href"), use.getAttribute("xlink:href")]
+        .filter((href): href is string => !!href?.startsWith("#"))
+        .map(href => href.slice(1))
+    );
 
-  // promisified img.onload
-  function loadImage(img: HTMLImageElement) {
-    return new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = err => reject(err);
-    });
-  }
+  // copies what an id points at into the clone, then what that definition references in turn
+  const inline = (find: (id: string) => Element | null, onMissing: (id: string) => void) => {
+    const visited = new Set<string>();
+    const walk = (id: string): void => {
+      if (visited.has(id)) return;
+      visited.add(id);
+      let definition = clone.getElementById(id);
+      if (!definition) {
+        const original = find(id);
+        if (original) definition = defs.appendChild(original.cloneNode(true) as Element);
+      }
+      if (definition) for (const target of iconReferences(definition)) walk(target);
+      else onMissing(id);
+    };
+    return walk;
+  };
 
-  // promisified canvas.toBlob
-  function canvasToBlob(canvas: HTMLCanvasElement, mimeType: string, qualityArgument = 1) {
-    return new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        blob => {
-          if (blob) resolve(blob);
-          else reject(new Error("Canvas toBlob() error"));
-        },
-        mimeType,
-        qualityArgument
-      );
-    });
-  }
+  // the snapshot may reference art no chunk provides (custom goods), so copy whatever it points at
+  const capture = inline(
+    id => source.getElementById(id),
+    id => {
+      const set = IconSets.setForId(id);
+      if (!set) return;
+      required.add(set);
+      missing.add(id);
+    }
+  );
+  for (const id of iconReferences(clone)) capture(id);
+
+  // after the wait only chunk-owned definitions may be read from the live document
+  const resolve = inline(
+    id => {
+      const set = IconSets.setForId(id);
+      if (!set) return null;
+      const original = source.getElementById(id);
+      return Icons.group(set)?.contains(original) ? original : null;
+    },
+    // the set loaded but has no such symbol (a stale reference): its uses draw nothing, as in the app
+    id => {
+      if (IconSets.setForId(id)) log.warn(`Export: missing icon definition ${id}`);
+    }
+  );
+
+  return async () => {
+    await Icons.require(required);
+    for (const id of missing) resolve(id);
+  };
 }
 
 // parse map svg to object url
@@ -262,15 +299,17 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
     noScaleBar = false,
     noIce = false,
     noVignette = false,
-    fullMap = false
+    fullMap = false,
+    region
   } = config;
   const cloneEl = ensureEl("map").cloneNode(true) as SVGSVGElement;
-  restoreCoastalVectors(cloneEl);
+  restoreOceanVectors(cloneEl);
+  restoreFeatureMaskBounds(cloneEl);
   cloneEl.id = "fantasyMap";
   document.body.appendChild(cloneEl);
   const clone: MapSelection = select(cloneEl);
   try {
-    if (!debug) clone.select("#debug").remove();
+    if (!debug) clone.selectAll('[data-layer="debug"], #rotationControl').remove();
 
     const cloneDefs = cloneEl.getElementsByTagName("defs")[0];
     const svgDefs = ensureEl<SVGSVGElement>("defElements");
@@ -279,30 +318,53 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
       // reset transform to show the whole map
       clone.attr("width", options.map.graph.width).attr("height", options.map.graph.height);
       clone.select("#viewbox").attr("transform", null);
-      ViewportLayers.renderTo(cloneEl);
+      // the zoomed layers at their scale 1 font size
+      for (const layer of ZOOMED_LAYERS) {
+        select(Layers.get(layer).find(cloneEl)).attr("font-size", `${zoomFontSize(layer, 1)}px`);
+      }
+      select(Layers.get("rulers").find(cloneEl)).style("--px", "1px");
 
       if (!noScaleBar) drawScaleBar(cloneEl, 1, options.map.graph.width, options.map.graph.height);
     }
 
+    let bounds = fullMap ? undefined : ViewportLayers.getVisibleBounds();
+    if (region) {
+      const { x0, y0, x1, y1, width, height } = region;
+      const scale = Math.min(width / (x1 - x0), height / (y1 - y0));
+      const x = (width - (x1 - x0) * scale) / 2 - x0 * scale;
+      const y = (height - (y1 - y0) * scale) / 2 - y0 * scale;
+      clone.attr("width", width).attr("height", height);
+      clone.select("#viewbox").attr("transform", `translate(${x} ${y}) scale(${scale})`);
+      for (const layer of ZOOMED_LAYERS) {
+        select(Layers.get(layer).find(cloneEl)).attr("font-size", `${zoomFontSize(layer, scale)}px`);
+      }
+      select(Layers.get("rulers").find(cloneEl)).style("--px", `${1 / scale}px`);
+      bounds = { scale, x0: -x / scale, y0: -y / scale, x1: (width - x) / scale, y1: (height - y) / scale };
+    }
+
+    resizeCustomPoints(Layers.get("customPoints").find(cloneEl), bounds?.scale ?? 1);
+    ViewportLayers.renderTo(cloneEl, bounds);
+
     const isFirefox = navigator.userAgent.toLowerCase().indexOf("firefox") > -1;
-    if (isFirefox && type === "mesh") clone.select("#oceanPattern").remove();
+    if (isFirefox && type === "mesh") Layers.get("ocean").find(cloneEl, "oceanPattern")?.remove();
     if (noLabels) {
-      clone.selectAll("#labels [data-label-type]").remove();
+      clone.selectAll('[data-layer="labels"] [data-label-type]').remove();
       clone.selectAll("#textPaths [data-label-type]").remove();
-      clone.select("#icons #burgIcons").remove();
+      clone.selectAll('[data-layer="burgIcons"] [data-group="icons"]').remove();
     }
     if (noWater) {
       clone.select("#oceanBase").attr("opacity", 0);
-      clone.select("#oceanPattern").attr("opacity", 0);
+      Layers.get("ocean").find(cloneEl, "oceanPattern")?.setAttribute("opacity", "0");
     }
-    if (noIce) clone.select("#ice").remove();
-    if (noVignette) clone.select("#vignette").remove();
-    if (noScaleBar) clone.select("#scaleBar").remove();
+    if (noIce) Layers.get("ice").find(cloneEl)?.remove();
+    if (noVignette) Layers.get("vignette").find(cloneEl)?.remove();
+    if (noScaleBar) Layers.get("scaleBar").find(cloneEl)?.remove();
 
     if (type === "svg") removeUnusedElements(clone);
     relocateRootFilter(cloneEl); // Firefox drops a root-svg filter when the svg is rasterized via an image
-    if (customization && type === "mesh") updateMeshCells(clone);
+    if (options.app.mode && type === "mesh") updateMeshCells(clone);
     inlineStyle(clone);
+    clone.selectAll("#viewbox style").remove(); // the layers' own style tags are inlined above
 
     const referencedDefinitions = getReferencedDefinitions(cloneEl);
     // remove unused filters
@@ -330,7 +392,7 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
     }
 
     // viewport layers only keep visible emblems live; full-map rendering materializes all of them into the clone
-    const cloneEmblems = cloneEl.getElementById("emblems")?.querySelectorAll("use") ?? [];
+    const cloneEmblems = Layers.get("emblems").find(cloneEl)?.querySelectorAll("use") ?? [];
     if (Layers.isOn("emblems") && cloneEmblems.length) {
       const releaseDefinitions = await renderEmblemDefinitions(cloneEl);
       cloneEmblems.forEach(el => {
@@ -346,6 +408,9 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
     } else {
       cloneDefs.querySelector("#defs-emblems")?.remove();
     }
+
+    const completeIcons = captureIconDefinitions(cloneEl, svgDefs);
+    await completeIcons();
 
     {
       // Embed the ocean pattern; drop broken images.
@@ -364,7 +429,7 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
 
     {
       // Embed the texture; drop broken images.
-      const image = cloneEl.querySelector("#texture > image");
+      const image = Layers.get("texture").find(cloneEl)?.querySelector(":scope > image");
       const href = image?.getAttribute("href") ?? image?.getAttribute("xlink:href");
       if (image && href) {
         await new Promise<void>(resolve => {
@@ -377,112 +442,39 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
       }
     }
 
-    renderReliefForExport(
-      cloneEl,
-      fullMap ? { scale: 1, x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity } : undefined
-    );
-
-    // add relief icons
-    if (cloneEl.getElementById("terrain")) {
-      const uniqueElements = new Set<string | null>();
-      const terrainNodes = cloneEl.getElementById("terrain")!.childNodes;
-      for (let i = 0; i < terrainNodes.length; i++) {
-        const node = terrainNodes[i] as Element;
-        const href = node.getAttribute("href") || node.getAttribute("xlink:href");
-        uniqueElements.add(href);
-        node.removeAttribute("data-i"); // rendering index is not needed outside of the app
-      }
-
-      const defsRelief = svgDefs.getElementById("defs-relief");
-      for (const terrain of [...uniqueElements]) {
-        if (!terrain) continue;
-        const element = defsRelief?.querySelector(terrain);
-        if (element) cloneDefs.appendChild(element.cloneNode(true));
-      }
-    }
-
     // add wind rose
-    if (cloneEl.getElementById("compass")) {
+    if (Layers.get("compass").find(cloneEl)) {
       const rose = svgDefs.getElementById("defs-compass-rose");
       if (rose) cloneDefs.appendChild(rose.cloneNode(true));
     }
 
-    // add burg and port icons
-    for (const group of cloneEl.querySelectorAll<SVGGElement>("#burgIcons > g, #anchors > g")) {
-      const id = group.dataset.icon?.slice(1);
-      if (!id || cloneDefs.querySelector(`[id="${CSS.escape(id)}"]`)) continue;
-      const icon = svgDefs.getElementById(id);
-      if (icon) cloneDefs.appendChild(icon.cloneNode(true));
-    }
-
-    // add goods icons
-    if (cloneEl.getElementById("goodsIcons") || cloneEl.getElementById("goodsBurgs")) {
-      const uniqueIcons = new Set<string>();
-      const goodsUseElements = cloneEl.querySelectorAll("#goodsIcons use, #goodsBurgs use");
-      for (const el of goodsUseElements) {
-        const href = el.getAttribute("href") || el.getAttribute("xlink:href");
-        if (href) uniqueIcons.add(href);
-      }
-      const goodsIconsDefs = svgDefs.getElementById("good-icons");
-      for (const href of uniqueIcons) {
-        const element = goodsIconsDefs?.querySelector(href);
-        if (element) cloneDefs.appendChild(element.cloneNode(true));
+    // add journey markers
+    if (Layers.get("journeys").find(cloneEl)?.hasChildNodes()) {
+      for (const id of ["journey-start", "journey-arrow"]) {
+        const marker = svgDefs.getElementById(id);
+        if (marker) cloneDefs.appendChild(marker.cloneNode(true));
       }
     }
 
     // add grid pattern
-    if (cloneEl.getElementById("gridOverlay")?.hasChildNodes()) {
+    if (Layers.get("grid").find(cloneEl)?.hasChildNodes()) {
       const type = styles.grid.options.type || "pointyHex";
       const pattern = svgDefs.getElementById(`pattern_${type}`);
       if (pattern) cloneDefs.appendChild(pattern.cloneNode(true));
     }
 
-    {
-      // replace external marker icons
-      const externalMarkerImages = cloneEl.querySelectorAll<SVGImageElement>('#markers image[href]:not([href=""])');
-      const imageHrefs = Array.from(externalMarkerImages).map(img => img.getAttribute("href"));
-
-      for (const url of imageHrefs) {
-        if (!url) continue;
-        await new Promise<void>(resolve => {
-          getBase64(url, base64 => {
-            externalMarkerImages.forEach(img => {
-              if (typeof base64 === "string" && img.getAttribute("href") === url) img.setAttribute("href", base64);
-            });
-            resolve();
-          });
-        });
-      }
-    }
-
-    {
-      // replace external regiment icons
-      const externalRegimentImages = cloneEl.querySelectorAll<SVGImageElement>('#armies image[href]:not([href=""])');
-      const imageHrefs = Array.from(externalRegimentImages).map(img => img.getAttribute("href"));
-
-      for (const url of imageHrefs) {
-        if (!url) continue;
-        await new Promise<void>(resolve => {
-          getBase64(url, base64 => {
-            externalRegimentImages.forEach(img => {
-              if (typeof base64 === "string" && img.getAttribute("href") === url) img.setAttribute("href", base64);
-            });
-            resolve();
-          });
-        });
-      }
-    }
+    if (type !== "svg") await inlineLinkedImages(cloneEl);
 
     const fogMask = cloneEl.getElementById("fog");
     if (!fogMask?.querySelector("path")) fogMask?.remove(); // the fog mask is unused until an area is revealed
-    if (!cloneEl.getElementById("regions")) cloneEl.getElementById("statePaths")?.remove(); // removed unused statePaths
-    if (!cloneEl.getElementById("labels")) cloneEl.getElementById("textPaths")?.remove(); // removed unused textPaths
+    if (!Layers.get("states").find(cloneEl)) cloneEl.getElementById("statePaths")?.remove(); // removed unused statePaths
+    if (!Layers.get("labels").find(cloneEl)) cloneEl.getElementById("textPaths")?.remove(); // removed unused textPaths
 
-    // add armies style
-    if (cloneEl.getElementById("armies")) {
+    // add military style
+    if (Layers.get("military").find(cloneEl)) {
       cloneEl.insertAdjacentHTML(
         "afterbegin",
-        "<style>#armies text {stroke: none; fill: #fff; text-shadow: 0 0 4px #000; dominant-baseline: central; text-anchor: middle; font-family: Helvetica; fill-opacity: 1;}#armies text.regimentIcon {font-size: .8em;}</style>"
+        '<style>[data-layer="military"] text {stroke: none; fill: #fff; text-shadow: 0 0 4px #000; dominant-baseline: central; text-anchor: middle; font-family: Helvetica; fill-opacity: 1;}[data-layer="military"] use.regimentIcon {fill: #fff; text-shadow: 0 0 4px #000;}</style>'
       );
     }
 
@@ -498,7 +490,7 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
     }
 
     // load fonts
-    const usedFonts = getUsedFonts(cloneEl);
+    const usedFonts = getUsedFonts(styles);
     const fontsToLoad = usedFonts.filter(font => font.src);
     if (fontsToLoad.length) {
       const dataURLfonts = await loadFontsAsDataURI(fontsToLoad);
@@ -536,14 +528,23 @@ async function getMapURL(type: string, config: GetMapURLOptions = {}): Promise<s
 
 // resolve the font-size an em-sized symbol would inherit at this node
 function getInheritedFontSize(el: Element | null): number {
+  let ratio = 1;
   for (; el; el = el.parentElement) {
-    const attr = el.getAttribute("font-size");
-    if (attr && Number.isFinite(parseFloat(attr))) return parseFloat(attr);
     const style = el.getAttribute("style");
-    const match = style?.match(/font(?:-size)?\s*:\s*([\d.]+)px/);
-    if (match) return parseFloat(match[1]);
+    const value =
+      style?.match(/font-size\s*:\s*([\d.]+[a-z%]*)/i)?.[1] ||
+      style?.match(/font\s*:[^;]*?([\d.]+(?:px|pt|r?em|%))/i)?.[1] ||
+      el.getAttribute("font-size");
+    const match = value?.trim().match(/^([\d.]+)([a-z%]*)$/i);
+    if (!match || !Number.isFinite(parseFloat(match[1]))) continue;
+    const [size, unit] = [parseFloat(match[1]), match[2].toLowerCase()];
+    if (unit === "%") ratio *= size / 100;
+    else if (unit === "em") ratio *= size;
+    else if (unit === "rem") return ratio * size * 16;
+    else if (unit === "pt") return (ratio * size * 4) / 3;
+    else return ratio * size; // px or unitless
   }
-  return 16;
+  return ratio * 16;
 }
 
 // Inkscape (and other non-browser renderers) don't size use->symbol references reliably,
@@ -590,9 +591,52 @@ export function flattenSymbolReferences(svg: SVGSVGElement): void {
       if (["viewBox", "width", "height", "overflow", "preserveAspectRatio"].includes(attr.name)) continue;
       group.setAttribute(attr.name, attr.value);
     }
-    while (symbol.firstChild) group.appendChild(symbol.firstChild);
+    let content = group;
+    if ((symbol.style.overflow || symbol.getAttribute("overflow")) !== "visible") {
+      const frame = Icons.parseFrame(symbol.getAttribute("viewBox") ?? "");
+      if (frame) {
+        const clip = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+        clip.id = `${symbol.id}-export-clip`;
+        while (svg.getElementById(clip.id)) clip.id += "-1";
+        clip.setAttribute("clipPathUnits", "userSpaceOnUse");
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        for (const [index, name] of ["x", "y", "width", "height"].entries())
+          rect.setAttribute(name, String(frame[index]));
+        clip.appendChild(rect);
+        content = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        content.setAttribute("clip-path", `url(#${clip.id})`);
+        group.append(clip, content);
+      }
+    }
+    while (symbol.firstChild) content.appendChild(symbol.firstChild);
     symbol.replaceWith(group);
   });
+}
+
+/** linked custom icons for a raster export; see docs/architecture/icons.md#exports */
+export async function inlineLinkedImages(svg: SVGSVGElement): Promise<void> {
+  const images = Array.from(svg.querySelectorAll<SVGImageElement>('symbol image[href^="http"]')).filter(
+    image => Icons.kind(image.closest("symbol")!.id) === "custom"
+  );
+  const byUrl = new Map<string, SVGImageElement[]>();
+  for (const image of images) {
+    const url = image.getAttribute("href")!;
+    byUrl.set(url, [...(byUrl.get(url) ?? []), image]);
+  }
+  await Promise.all(
+    [...byUrl].map(
+      ([url, users]) =>
+        new Promise<void>(resolve => {
+          getBase64(url, base64 => {
+            for (const image of users) {
+              if (typeof base64 === "string") image.setAttribute("href", base64);
+              else image.remove();
+            }
+            resolve();
+          });
+        })
+    )
+  );
 }
 
 // Filter the whole composition outside the zoom transform; Firefox and Inkscape need an inner group.
@@ -608,8 +652,6 @@ export function relocateRootFilter(svg: SVGSVGElement): void {
 
 // remove hidden g elements and g elements without children to make downloaded svg smaller in size
 function removeUnusedElements(clone: MapSelection): void {
-  if (!select("#terrain").selectAll("use").size()) clone.select("#defs-relief").remove();
-
   for (let empty = 1; empty; ) {
     empty = 0;
     clone.selectAll<SVGGElement, unknown>("g").each(function () {
@@ -625,7 +667,7 @@ function removeUnusedElements(clone: MapSelection): void {
 function updateMeshCells(clone: MapSelection): void {
   const renderOcean = ensureEl<HTMLInputElement>("renderOcean").checked;
   const data = renderOcean ? grid.cells.i : grid.cells.i.filter((i: number) => grid.cells.h[i] >= 20);
-  const scheme = getColorScheme(styles.heightmap.landHeights.options.scheme);
+  const scheme = HeightmapColorSchemes.get(styles.heightmap.groups.landHeights.options.scheme);
   clone.select("#heights").attr("filter", "url(#blur1)");
   clone
     .select("#heights")
@@ -634,7 +676,7 @@ function updateMeshCells(clone: MapSelection): void {
     .join("polygon")
     .attr("points", (d: number) => String(Grid.getPolygon(d)))
     .attr("id", (d: number) => `cell${d}`)
-    .attr("stroke", (d: number) => getColor(grid.cells.h[d], scheme));
+    .attr("stroke", (d: number) => HeightmapColorSchemes.getColor(grid.cells.h[d], scheme));
 }
 
 // for each g element get inline style
@@ -642,7 +684,7 @@ function inlineStyle(clone: MapSelection): void {
   const emptyG = clone.append("g").node()!;
   const defaultStyles = window.getComputedStyle(emptyG);
 
-  clone.selectAll<SVGElement, unknown>("g, #ruler *, #scaleBar > text").each(function () {
+  clone.selectAll<SVGElement, unknown>('g, [data-layer="rulers"] *, [data-layer="scaleBar"] > text').each(function () {
     const compStyle = window.getComputedStyle(this);
     let style = "";
 
@@ -730,14 +772,14 @@ function saveGeoJsonRoutes(): void {
 
 function saveGeoJsonRivers(): void {
   const features = pack.rivers.map(
-    ({ i, cells, points, source, mouth, parent, basin, widthFactor, sourceWidth, discharge, name, type }) => {
+    ({ i, cells, points, source, mouth, parent, basin, widthFactor, sourceWidth, discharge, name, type, group }) => {
       if (!cells || cells.length < 2) return null;
       const meanderedPoints = Rivers.addMeandering(cells, points);
       const coordinates = meanderedPoints.map(([x, y]) => toGeoCoordinates(x, y));
       return {
         type: "Feature",
         geometry: { type: "LineString", coordinates },
-        properties: { id: i, source, mouth, parent, basin, widthFactor, sourceWidth, discharge, name, type }
+        properties: { id: i, source, mouth, parent, basin, widthFactor, sourceWidth, discharge, name, type, group }
       };
     }
   );
@@ -883,36 +925,13 @@ function saveGeoJsonZones(): void {
   downloadFile(JSON.stringify(json), fileName, "application/json");
 }
 
-// load a classic library bundle that registers a runtime global (e.g. window.JSZip)
-function loadScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = src;
-    script.onload = () => {
-      script.remove();
-      resolve();
-    };
-    script.onerror = () => {
-      script.remove();
-      reject(new Error(`Cannot load script ${src}`));
-    };
-    document.head.append(script);
-  });
-}
-
-// reached lazily via Services.ExportMap
-declare global {
-  interface Window {
-    JSZip: any; // registered on demand by libs/jszip.min.js (see exportToPngTiles)
-  }
-}
-
 export const ExportMap = {
   exportToSvg,
   exportToPng,
   exportToJpeg,
   exportToPngTiles,
   getMapURL,
+  getRegionImage,
   saveGeoJsonCells,
   saveGeoJsonRoutes,
   saveGeoJsonRivers,

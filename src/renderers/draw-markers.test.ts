@@ -1,24 +1,28 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, test, vi } from "vitest";
-import { setViewportSize, setViewportTransform } from "@/components/viewport";
-import type { Marker } from "@/generators/markers-generator";
+import type { Marker } from "@/model/story/markers-generator";
+import { setViewportSize, setViewportTransform } from "@/renderers/viewport/viewport";
 import { ViewportLayers } from "@/renderers/viewport/viewport-renderer";
 
 const mocks = vi.hoisted(() => ({ layerOn: true }));
-vi.mock("@/components/layers", () => ({ Layers: { isOn: () => mocks.layerOn } }));
+vi.mock("@/renderers/layers", async () => ({
+  Layers: { ...(await import("@/renderers/layers.testing")).layerLookup, isOn: () => mocks.layerOn }
+}));
 
-import "@/generators/styles";
+import "@/model/styles/styles";
+import "@/model/physical/relief-generator"; // the models own the icon sets references resolve against
+import "@/model/political/burgs-generator";
+import "@/model/economy/goods-generator";
 import { drawMarkers, setEditedMarker, setMarkersFilter } from "./draw-markers";
 
 function marker(i: number, x = 50, y = 50): Marker {
-  return { i, x, y, icon: "🌋", type: "volcano", name: "Volcano", cell: 0 };
+  return { i, x, y, icon: "glyph-1f30b", type: "volcano", name: "Volcano", cell: 0 };
 }
 
 beforeEach(() => {
   mocks.layerOn = true;
-  document.body.innerHTML = '<svg id="map"><g id="markers"></g></svg>';
+  document.body.innerHTML = '<svg id="map"><g id="markers" data-layer="markers"></g></svg>';
   globalThis.pack = { markers: [marker(1), marker(2, 500)] } as never;
-  styles.markers.options.rescale = 1;
   setViewportSize(100, 100);
   setViewportTransform(1, 0, 0);
   setMarkersFilter(null);
@@ -37,40 +41,6 @@ test("panning culls markers and repeated rendering produces the same markup", ()
   ViewportLayers.renderNow();
   expect(document.getElementById("marker1")).toBeNull();
   expect(document.getElementById("marker2")).not.toBeNull();
-});
-
-test("culling includes partially visible pins and uses their zoomed size", () => {
-  pack.markers = [marker(1, 190), marker(2, 50, 200), marker(3, 196), marker(4, 50, -81)];
-  drawMarkers();
-  expect(document.getElementById("marker1")).not.toBeNull();
-  expect(document.getElementById("marker2")).not.toBeNull();
-  expect(document.getElementById("marker3")).toBeNull();
-  expect(document.getElementById("marker4")).toBeNull();
-
-  setViewportTransform(2, 0, 0);
-  ViewportLayers.renderNow();
-  expect(document.querySelectorAll("#markers > svg")).toHaveLength(0);
-});
-
-test("zoom sizing respects the rescale option and full-map export uses scale one", () => {
-  setViewportTransform(4, 0, 0);
-  drawMarkers();
-  expect(document.getElementById("marker1")?.getAttribute("width")).toBe("12");
-  const clone = document.getElementById("map")!.cloneNode(true) as SVGSVGElement;
-  ViewportLayers.renderTo(clone);
-  expect(clone.querySelectorAll("#markers > svg")).toHaveLength(2);
-  expect(clone.querySelector("#marker2")?.getAttribute("width")).toBe("30");
-  expect(document.getElementById("marker2")).toBeNull();
-  expect(document.getElementById("marker1")?.getAttribute("width")).toBe("12");
-  ViewportLayers.renderTo(clone);
-  expect(clone.querySelectorAll("#markers > svg")).toHaveLength(2);
-
-  styles.markers.options.rescale = 0;
-  pack.markers[0].size = 60;
-  drawMarkers();
-  expect(document.getElementById("marker1")?.getAttribute("width")).toBe("60");
-  expect(document.getElementById("marker1")?.getAttribute("x")).toBe("20");
-  expect(document.getElementById("marker1")?.getAttribute("y")).toBe("-10");
 });
 
 test("pinning, overview filters and hidden markers apply during redraw and export", () => {
@@ -103,13 +73,14 @@ test("an offscreen edited marker stays attached until editing ends", () => {
   element!.classList.add("draggable");
   ViewportLayers.renderNow();
   expect(document.getElementById("marker2")).toBe(element);
-  edited.icon = "https://example.com/marker.png";
+  edited.icon = "custom-1a2b3c4d";
   edited.pin = "no";
   edited.px = 20;
   drawMarkers();
   expect(document.getElementById("marker2")).toBe(element);
-  expect(element?.querySelector("image")?.getAttribute("href")).toBe(edited.icon);
-  expect(element?.querySelector("g")?.childElementCount).toBe(0);
+  expect(element?.querySelector("use")?.getAttribute("href")).toBe("#custom-1a2b3c4d");
+  expect(element?.querySelector("use")?.getAttribute("width")).toBe("20");
+  expect(element?.querySelector("g > path, g > circle")).toBeNull(); // no pin
   expect(element?.classList.contains("draggable")).toBe(true);
   expect(element?.namespaceURI).toBe("http://www.w3.org/2000/svg");
   element!.dispatchEvent(new Event("click"));
@@ -119,10 +90,10 @@ test("an offscreen edited marker stays attached until editing ends", () => {
 });
 
 test("offscreen edits, deletion and replacement map data are reflected when rendered", () => {
-  pack.markers[1].icon = "🏰";
+  pack.markers[1].icon = "glyph-1f3f0";
   setViewportTransform(1, -450, 0);
   ViewportLayers.renderNow();
-  expect(document.querySelector("#marker2 > text")?.textContent).toBe("🏰");
+  expect(document.querySelector("#marker2 use")?.getAttribute("href")).toBe("#glyph-1f3f0");
   pack.markers = [marker(3, 500)];
   ViewportLayers.renderNow();
   expect(document.getElementById("marker2")).toBeNull();

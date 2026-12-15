@@ -1,73 +1,102 @@
-import { restoreCoastalVectors } from "@/renderers/coastal-raster";
-import { appendExtension, createProject, nativeSettlements } from "./fork-data";
-import { serializeReliefData } from "./relief-data";
-import { getWorldId } from "./world-id";
-// Save the whole .map project to storage, machine or cloud
-
-import { closeDialogs } from "@/components/dialog/dialog-helpers";
-import { Layers } from "@/components/layers";
-import { Notes } from "@/components/notes";
-import { tip } from "@/components/tooltips";
-import { GraphOverride } from "@/generators/graph-override";
+import { GraphOverride } from "@/model/graph/graph-override";
+import { mapHistory } from "@/model/map-history";
+import { Notes } from "@/model/story/notes";
+import { Layers } from "@/renderers/layers";
+import { restoreOceanVectors } from "@/renderers/ocean-cache";
 import { Services } from "@/services";
+import { isArchival } from "@/services/edition";
 import { getUsedFonts } from "@/services/fonts";
+import { getFileName } from "@/services/io/file-name";
 import { savedMessage } from "@/services/platform";
-import { MAP_VERSION, VERSION } from "@/services/versioning";
-import { ensureEl, escapeHtml, getFileName, link, parseError, rn } from "@/utils";
+import { VERSION } from "@/services/versioning";
+import { Dialog } from "@/ui/dialog/dialog";
+import { restoreFeatureMaskBounds } from "@/ui/map/zoom";
+import { toast } from "@/ui/toasts";
+import { link, parseError } from "@/utils/common-utils";
+import { isElectron } from "@/utils/environment";
+import { sentences, t } from "@/utils/i18n";
+import { log } from "@/utils/logger";
+import { ensureEl } from "@/utils/node-utils";
+import { rn } from "@/utils/number-utils";
+import { appendExtension, createProject, nativeSettlements } from "./fork-data";
+import { type SaveOutcome, saveToFileSystem } from "./save-to-file";
+import { encodeWmap } from "./wmap";
+import { getWorldId } from "./world-id";
 
+type Writer = () => Promise<void>;
 type ProjectData = string | Blob;
-type Writer = (mapData: ProjectData, filename: string) => void | Promise<void>;
-type Format = "project" | "native";
+type FileFormat = "native" | "obsidian" | "archival";
+export const projectFormat: FileFormat = isArchival ? "archival" : "obsidian";
 
-const toStorage = (): Promise<void> => save(mapData => writeToStorage(mapData, true));
-const toMachine = (): Promise<void> => save(writeToMachine);
-const toDropbox = (): Promise<void> => save(writeToDropbox);
-const exportNative = (): Promise<void> => save(writeToMachine, "native");
+const toStorage = (): Promise<void> =>
+  save(async () => {
+    await writeToStorage("quick");
+    toast(t("Map is saved to the browser storage"), "success");
+    void navigator.storage?.persist?.(); // ask the browser not to evict the saves; asked on a user gesture only
+  });
+const toMachine = (overwrite = false, viewOnly = false): Promise<void> =>
+  save(() => writeToMachine(overwrite, viewOnly));
+const toDropbox = (viewOnly = false): Promise<void> =>
+  save(async () => {
+    const filename = mapFileName(viewOnly);
+    await writeToDropbox(await prepareMapData(viewOnly), filename);
+  });
+const exportNative = (viewOnly = false) => save(() => writeToMachine(false, viewOnly, "native"));
+const exportObsidian = (viewOnly = false) => save(() => writeToMachine(false, viewOnly, "obsidian"));
 
-async function save(write: Writer, format: Format = "project"): Promise<void> {
-  if (customization) return tip("Map cannot be saved in EDIT mode, please complete the edit and retry", false, "error");
-  closeDialogs("#alert");
-  const filename = format === "native" ? `${getFileName("Vanilla")}.map` : `${getFileName()}.map`;
+// a view-only copy never takes the editable file's name
+function mapFileName(viewOnly: boolean, format: FileFormat = projectFormat) {
+  const suffix = format === projectFormat ? "" : format === "native" ? " Azgaar" : " Obsidian";
+  return `${getFileName()}${suffix}${viewOnly ? " view" : ""}.${format === "archival" ? "wmap" : "map"}`;
+}
+
+async function save(write: Writer): Promise<void> {
+  if (options.app.mode)
+    return toast(t("Map cannot be saved in EDIT mode, please complete the edit and retry"), "error");
+  if (options.map.viewOnly) return toast(t("The map is in view-only mode and cannot be saved"), "warn");
+  Dialog.closeAll(undefined, { keepMessages: true }); // save may be asked from a message
+
   try {
-    const data = format === "native" ? prepareNativeMap() : await prepareMapData();
-    await write(data, filename);
+    await write();
   } catch (error) {
-    ERROR && console.error(error);
-    alertMessage.innerHTML = /* html */ `An error occurred while saving the map. If the issue persists, please copy the message below and report it on ${link(
-      "https://github.com/Azgaar/Fantasy-Map-Generator/issues",
-      "GitHub"
-    )}. <p id="errorBox">${parseError(error as Error)}</p>`;
-
-    $("#alert").dialog({
-      resizable: false,
-      title: "Saving error",
+    log.error(error);
+    const saveError = error instanceof Error ? error : new Error(String(error));
+    Dialog.message({
+      message: /* html */ `${t(
+        "An error occurred while saving the map. If the issue persists, please copy the message below and report it on {{- github}}.",
+        { github: link("https://github.com/Azgaar/Fantasy-Map-Generator/issues", "GitHub") }
+      )} <p id="errorBox">${parseError(saveError)}</p>`,
+      title: t("Saving error"),
       width: "28em",
-      buttons: {
-        Retry: function (this: HTMLElement) {
-          $(this).dialog("close");
-          void save(write, format);
+      buttons: [
+        {
+          label: t("Retry"),
+          onClick: () => {
+            save(write);
+          }
         },
-        Close: function (this: HTMLElement) {
-          $(this).dialog("close");
-        }
-      },
-      position: { my: "center", at: "center", of: "svg" }
+        { label: t("Close") }
+      ]
     });
   }
 }
 
-function prepareMapData(): string {
+/** `viewOnly` saves a copy that opens for browsing only */
+async function prepareMapData(viewOnly = false, format: FileFormat = projectFormat): Promise<ProjectData> {
+  if (format === "native") return prepareNativeMap(viewOnly);
   getWorldId();
-  const project = createProject(pack, VERSION, Layers.state.order.indexOf("customPoints"));
-  return appendExtension(prepareNativeMap(), project);
+  const order = Layers.state.order.indexOf("customPoints");
+  const project = createProject(pack, VERSION, order < 0 ? undefined : order);
+  const native = prepareNativeMap(viewOnly);
+  return format === "obsidian" ? appendExtension(native, project) : encodeWmap(native, project);
 }
 
-function prepareNativeMap(): string {
+function prepareNativeMap(viewOnly: boolean): string {
   const date = new Date();
   const dateString = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-  const license = "File can be loaded in azgaar.github.io/Fantasy-Map-Generator";
+  const license = "File can be loaded in azgaar.github.io/Fantasy-Map-Generator"; // file format text: never translated
   const params = [
-    MAP_VERSION,
+    VERSION,
     license,
     dateString,
     options.map.seed,
@@ -76,12 +105,14 @@ function prepareNativeMap(): string {
     mapHistory.at(-1)?.created ?? Date.now() // the map id: when the map on screen was created
   ].join("|");
 
-  const settings = JSON.stringify(options.map); // what the map is; the requests and preferences stay out
+  const settings = JSON.stringify(viewOnly ? { ...options.map, viewOnly } : options.map); // the requests and preferences stay out
   const measurers = JSON.stringify(pack.measurers ?? []);
   const journeys = JSON.stringify(pack.journeys ?? []);
+  const events = JSON.stringify(pack.events ?? []);
+  const legends = JSON.stringify(pack.legends);
   const fonts = JSON.stringify(
     getUsedFonts(
-      ensureEl("map") as Element as SVGSVGElement,
+      styles,
       Notes.list().map(entry => entry.note)
     )
   );
@@ -92,10 +123,12 @@ function prepareNativeMap(): string {
   });
   const graphOverride = JSON.stringify(GraphOverride.state);
 
-  // save svg
+  // TEMPORARY SAFETY MEASURE for the next few versions: record 5 keeps the svg no current map reads; drop this block then
   const cloneEl = ensureEl("map").cloneNode(true) as SVGSVGElement;
-  restoreCoastalVectors(cloneEl);
-  cloneEl.querySelector("#customPoints")?.remove();
+
+  Layers.get("customPoints").find(cloneEl)?.remove();
+  restoreOceanVectors(cloneEl);
+  restoreFeatureMaskBounds(cloneEl);
 
   // reset transform values to default
   cloneEl.setAttribute("width", String(options.map.graph.width));
@@ -103,15 +136,12 @@ function prepareNativeMap(): string {
   cloneEl.querySelector("#viewbox")?.removeAttribute("transform");
 
   // relief icons are stored in pack.relief, the layer holds only the currently visible ones
-  const cloneTerrain = cloneEl.querySelector("#terrain");
-  if (cloneTerrain) cloneTerrain.innerHTML = "";
+  Layers.get("relief").find(cloneEl)?.replaceChildren();
 
-  for (const group of Array.from(cloneEl.querySelectorAll("#emblems > g"))) group.innerHTML = "";
+  for (const group of Array.from(Layers.get("emblems").find(cloneEl)?.children ?? [])) group.innerHTML = "";
 
-  const cloneRuler = cloneEl.querySelector("#ruler");
-  if (cloneRuler) cloneRuler.innerHTML = ""; // always remove rulers
-  const cloneTradeAnimation = cloneEl.querySelector("#tradeAnimation");
-  if (cloneTradeAnimation) cloneTradeAnimation.innerHTML = ""; // always remove transient trade animations
+  Layers.get("rulers").find(cloneEl)?.replaceChildren(); // always remove rulers
+  Layers.get("trade").find(cloneEl)?.replaceChildren(); // always remove transient trade animations
   cloneEl.querySelector("#journeyOverlay")?.remove(); // transient journey path-editing handles
   cloneEl.querySelector("#journeyTravel")?.remove(); // transient journey travel animation
 
@@ -127,33 +157,16 @@ function prepareNativeMap(): string {
   const religions = JSON.stringify(pack.religions);
   const provinces = JSON.stringify(pack.provinces);
   const rivers = JSON.stringify(pack.rivers);
-  const relief = serializeReliefData(pack.relief);
+  const relief = pack.reliefPending || !pack.relief ? "" : JSON.stringify(pack.relief);
   const markers = JSON.stringify(pack.markers);
   const cellRoutes = JSON.stringify(pack.cells.routes);
   const routes = JSON.stringify(pack.routes);
   const zones = JSON.stringify(pack.zones);
   const ice = JSON.stringify(pack.ice);
-  const goods = JSON.stringify(pack.goods);
   const markets = JSON.stringify(pack.markets || []);
   const deals = JSON.stringify(pack.deals || []);
   const labels = JSON.stringify(pack.addedLabels || []);
   const styleData = JSON.stringify(styles);
-
-  // store custom good icons
-  const goodIconsEl = ensureEl("good-icons");
-  const customGoodIcons = Array.from(goodIconsEl.querySelectorAll('[id^="good-custom-"]') || [])
-    .map(el => el.outerHTML)
-    .join("")
-    .replace(/[\r\n]+/g, " "); // map data is split by CRLF on load
-
-  // store name array only if not the same as default
-  const defaultNameBases = Names.getNameBases();
-  const namesData = Names.nameBases
-    .map((b, i) => {
-      const names = defaultNameBases[i] && defaultNameBases[i].b === b.b ? "" : b.b;
-      return `${b.name}|${b.min}|${b.max}|${b.d}|${b.m}|${names}`;
-    })
-    .join("/");
 
   // round population to save space
   const pop = Array.from(pack.cells.pop).map(p => rn(p, 4));
@@ -165,7 +178,7 @@ function prepareNativeMap(): string {
     "", // deprecated separate mapCoordinates, now options.map.geography.coordinates
     biomes,
     "", // deprecated notes array, now a note field on the entity it describes
-    serializedSVG,
+    serializedSVG, // temporary, see above
     gridGeneral,
     grid.cells.h,
     grid.cells.prec,
@@ -191,7 +204,7 @@ function prepareNativeMap(): string {
     [], // deprecated pack.cells.crossroad
     religions,
     provinces,
-    namesData,
+    "", // deprecated name bases, now options.map.nameBases
     rivers,
     "", // rulers are deprecated, use pack.measurers instead
     fonts,
@@ -201,53 +214,78 @@ function prepareNativeMap(): string {
     zones,
     ice,
     pack.cells.good,
-    goods,
+    "", // deprecated goods, now options.map.goods
     markets,
     deals,
     pack.cells.market,
-    customGoodIcons,
+    "", // deprecated custom good icons, now options.map.customIcons
     measurers,
     labels,
     styleData,
     relief,
     layers,
     graphOverride,
-    journeys
+    journeys,
+    legends,
+    pack.cells.prosperity,
+    pack.cells.development,
+    events
   ].join("\r\n");
   return mapData;
 }
 
-// save map file to indexedDB
-async function writeToStorage(mapData: ProjectData, showTip = false): Promise<void> {
-  const blob = typeof mapData === "string" ? new Blob([mapData], { type: "text/plain" }) : mapData;
-  const previous = await ldb.get("lastMap");
-  if (previous) await ldb.set("previousMap", previous);
-  await ldb.set("lastMap", blob);
-  showTip && tip("Map is saved to the browser storage", false, "success");
+// a quick save has its own slot; autosaves rotate through theirs
+async function writeToStorage(kind: "quick" | "auto"): Promise<void> {
+  const mapId = mapHistory.at(-1)?.created ?? 0;
+  const snapshot = { name: options.map.lore.name, mapId, version: VERSION, data: await prepareMapData() };
+  await (kind === "quick" ? Services.BrowserSaves.writeQuick(snapshot) : Services.BrowserSaves.writeAuto(snapshot));
 }
 
-// download map file
-async function writeToMachine(mapData: ProjectData, filename: string): Promise<void> {
-  const blob = typeof mapData === "string" ? new Blob([mapData], { type: "text/plain" }) : mapData;
+// a view-only copy never becomes the file an overwrite updates: that is the author's editable map
+async function writeToMachine(
+  overwrite: boolean,
+  viewOnly: boolean,
+  format: FileFormat = projectFormat
+): Promise<void> {
+  const filename = mapFileName(viewOnly, format);
+  const prepare = () => prepareMapData(viewOnly, format);
   if (window.electron?.saveProjectCopy) {
-    const saved = await window.electron.saveProjectCopy(filename, new Uint8Array(await blob.arrayBuffer()));
-    if (saved) tip(`Saved ${escapeHtml(saved)}`, true, "success", 5000);
+    const bytes = new Uint8Array(await new Blob([await prepare()]).arrayBuffer());
+    const saved = await window.electron.saveProjectCopy(filename, bytes);
+    if (saved) notifySaveOutcome({ type: "saved", filename: saved });
     return;
   }
-  const URL = window.URL.createObjectURL(blob);
+  notifySaveOutcome(await saveToFileSystem(prepare, filename, overwrite, viewOnly || format !== projectFormat));
+}
 
-  const link = document.createElement("a");
-  link.download = filename;
-  link.href = URL;
-  link.click();
+export function notifySaveOutcome(outcome: SaveOutcome): void {
+  if (outcome.type === "cancelled") return;
+  if (outcome.type === "saved") {
+    toast(t("Map is saved to “{{file}}”", { file: outcome.filename }), "success");
+    return;
+  }
 
-  tip(savedMessage("Map"), true, "success", 8000);
-  setTimeout(() => window.URL.revokeObjectURL(URL), 5000);
+  let message = savedMessage(t("Map"));
+  if (!isElectron()) {
+    const noticeKey = "savePickerFallbackNoticeShown";
+    try {
+      if (!localStorage.getItem(noticeKey)) {
+        message = sentences(
+          message,
+          t("A save-location picker is unavailable here; your browser's download settings control the location.")
+        );
+        localStorage.setItem(noticeKey, "true");
+      }
+    } catch {
+      // Storage preferences must never prevent a download.
+    }
+  }
+  toast(message, "success");
 }
 
 async function writeToDropbox(mapData: ProjectData, filename: string): Promise<void> {
   await Services.Cloud.save(filename, mapData);
-  tip("Map is saved to your Dropbox", true, "success", 8000);
+  toast(t("Map is saved to your Dropbox"), "success");
 }
 
-export const Save = { exportNative, toStorage, toMachine, toDropbox, prepareMapData, writeToStorage };
+export const Save = { toStorage, toMachine, toDropbox, exportNative, exportObsidian, prepareMapData, writeToStorage };

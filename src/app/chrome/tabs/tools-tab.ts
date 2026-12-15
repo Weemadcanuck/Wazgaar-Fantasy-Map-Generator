@@ -1,0 +1,253 @@
+// Tools tab: buttons dispatch the same commands as global search.
+import { MAP_COMMANDS } from "@/app/map-commands";
+import { toast } from "@/ui/toasts";
+import { sentences, t } from "@/utils/i18n";
+import { ensureEl } from "@/utils/node-utils";
+
+const TEMPLATE = /* html */ `
+  <div class="tools-groups">
+    <button id="toolsExpandAll">Expand all</button>
+    <button id="toolsCollapseAll">Collapse all</button>
+  </div>
+  <details open><summary class="separator">${t("Edit")}</summary>
+  <div class="grid">
+    <button id="customLayersButton" data-tip="Create point layers, place items and edit their fields">Custom layers</button>
+    <button id="editBiomesButton" data-tip="${t("Biomes Editor")}" data-shortcut="Shift + B">
+      ${t("Biomes")}
+    </button>
+    <button id="overviewBurgsButton" data-tip="${t("Burgs Overview")}" data-shortcut="Shift + T">
+      ${t("Burgs")}
+    </button>
+    <button
+      id="editCoastlineSettings"
+      data-tip="${t("Coastline Settings")}"
+    >
+      ${t("Coastlines")}
+    </button>
+    <button id="openChronicleButton" data-tip="${t("Chronicle: events history")}">
+      ${t("Chronicle")}
+    </button>
+    <button id="editCulturesButton" data-tip="${t("Cultures Editor")}" data-shortcut="Shift + C">
+      ${t("Cultures")}
+    </button>
+    <button id="editDevelopmentButton" data-tip="${t("Development Editor")}" data-shortcut="Shift + X">
+      ${t("Development")}
+    </button>
+    <button
+      id="editDiplomacyButton"
+      data-tip="${t("Diplomacy Overview")}"
+      data-shortcut="Shift + D"
+    >
+      ${t("Diplomacy")}
+    </button>
+    <button id="editEmblemButton" data-tip="${t("Edit Emblem")}" data-shortcut="Shift + Y">
+      ${t("Emblems")}
+    </button>
+    <button id="overviewFeaturesButton" data-tip="${t("Geographical Features Overview")}" data-shortcut="Shift + F">
+      ${t("Features")}
+    </button>
+    <button id="editGoods" data-tip="${t("Goods Editor")}" data-shortcut="Shift + G">${t("Goods")}</button>
+    <button
+      id="editHeightmapButton"
+      data-tip="${t("Click to open Heightmap customization menu")}"
+      data-shortcut="Shift + H"
+    >
+      ${t("Heightmap")}
+    </button>
+    <button id="overviewMarkersButton" data-tip="${t("Markers Overview")}" data-shortcut="Shift + K">
+      ${t("Markers")}
+    </button>
+    <button id="overviewMarketsButton" data-tip="${t("Markets Overview")}">
+      ${t("Markets")}
+    </button>
+    <button id="editMeasurersButton" data-tip="${t("Measurers Editor")}" data-shortcut="Shift + =">
+      ${t("Measurers")}
+    </button>
+    <button id="overviewLabelsButton" data-tip="${t("Labels Overview")}" data-shortcut="Shift + L">
+      ${t("Labels")}
+    </button>
+    <button
+      id="overviewMilitaryButton"
+      data-tip="${t("Military Overview")}"
+      data-shortcut="Shift + M"
+    >
+      ${t("Military")}
+    </button>
+    <button id="editNamesBaseButton" data-tip="${t("Namesbases Overview")}" data-shortcut="Shift + N">
+      ${t("Namesbase")}
+    </button>
+    <button id="editNotesButton" data-tip="${t("Notes Editor")}" data-shortcut="Shift + O">${t("Notes")}</button>
+    <button id="editProvincesButton" data-tip="${t("Provinces Editor")}" data-shortcut="Shift + P">
+      ${t("Provinces")}
+    </button>
+    <button id="editReligions" data-tip="${t("Religions Editor")}" data-shortcut="Shift + R">
+      ${t("Religions")}
+    </button>
+    <button id="overviewRiversButton" data-tip="${t("Rivers Overview")}" data-shortcut="Shift + V">
+      ${t("Rivers")}
+    </button>
+    <button id="overviewRoutesButton" data-tip="${t("Routes Overview")}" data-shortcut="Shift + U">
+      ${t("Routes")}
+    </button>
+    <button id="overviewJourneysButton" data-tip="${t("Journeys Overview")}" data-shortcut="Shift + J">
+      ${t("Journeys")}
+    </button>
+    <button id="editStatesButton" data-tip="${t("States Overview")}" data-shortcut="Shift + S">
+      ${t("States")}
+    </button>
+    <button id="editTradeAnimationButton" data-tip="${t("Trade Animation Editor")}">
+      ${t("Trade")}
+    </button>
+    <button id="editUnitsButton" data-tip="${t("Units Editor")}" data-shortcut="Shift + Q">${t("Units")}</button>
+    <button id="editZonesButton" data-tip="${t("Zones Editor")}" data-shortcut="Shift + Z">${t("Zones")}</button>
+  </div>
+  </details>
+  <details><summary class="separator">${t("Regenerate")}</summary>
+  <div id="regenerateFeature" class="grid">
+    <button
+      id="regenerateBurgs"
+      data-tip="${sentences(t("Click to regenerate all unlocked burgs and routes, then markets and production"), t("States will remain as they are"), t("Note: burgs are only generated in populated areas with culture assigned"))}"
+    >
+      ${t("Burgs")}
+    </button>
+    <button id="regenerateCultures" data-tip="${t("Click to regenerate non-locked cultures")}">${t("Cultures")}</button>
+    <button
+      id="regenerateEconomy"
+      data-tip="${t("Open regeneration dialog")}"
+    >
+      ${t("Economy")}
+    </button>
+    <button id="regenerateEmblems" data-tip="${t("Click to regenerate all emblems")}">${t("Emblems")}</button>
+    <button id="regenerateIce" data-tip="${t("Click to regenerate icebergs and glaciers")}">${t("Ice")}</button>
+    <button
+      id="regenerateStateLabels"
+      data-tip="${t("Click to update state labels placement based on current borders")}"
+    >
+      ${t("State Labels")}
+    </button>
+    <button id="regenerateMarkers" data-tip="${t("Click to configure markers generation and regenerate unlocked markers")}">
+      ${t("Markers")}
+    </button>
+    <button
+      id="regenerateMilitary"
+      data-tip="${t("Recalculate military forces based on current options")}"
+    >
+      ${t("Military")}
+    </button>
+    <button id="regeneratePopulation" data-tip="${t("Click to recalculate rural and urban population")}">
+      ${t("Population")}
+    </button>
+    <button
+      id="regenerateProvinces"
+      data-tip="${sentences(t("Click to select states and regenerate their non-locked provinces"), t("States will remain as they are"))}"
+    >
+      ${t("Provinces")}
+    </button>
+    <button
+      id="regenerateReliefIcons"
+      data-tip="${t("Click to regenerate all relief icons based on current cell biome and elevation")}"
+    >
+      ${t("Relief")}
+    </button>
+    <button id="regenerateReligions" data-tip="${t("Click to regenerate non-locked religions")}">${t("Religions")}</button>
+    <button id="regenerateRivers" data-tip="${t("Click to regenerate all rivers (restore default state)")}">
+      ${t("Rivers")}
+    </button>
+    <button id="regenerateRoutes" data-tip="${t("Click to regenerate all unlocked routes")}">${t("Routes")}</button>
+    <button
+      id="regenerateStates"
+      data-tip="${t("Click to regenerate non-locked states. Emblems, military forces and production will be regenerated as well, burgs will remain as they are, but capitals will be different")}"
+    >
+      ${t("States")}
+    </button>
+    <button
+      id="regenerateZones"
+      data-tip="${t("Click to regenerate zones. Hold Ctrl and click to set zones number multiplier")}"
+    >
+      ${t("Zones")}
+    </button>
+  </div>
+  </details>
+  <details open><summary class="separator">${t("Add")}</summary>
+  <div id="addFeature" class="grid">
+    <button
+      id="addBurgTool"
+      data-tip="${sentences(t("Click on map to place a burg"), t("Hold Shift to add multiple"))}"
+      data-shortcut="Shift + 1"
+    >
+      ${t("Burg")}
+    </button>
+    <button
+      id="addLabel"
+      data-tip="${sentences(t("Click on map to place label"), t("Hold Shift to add multiple"))}"
+      data-shortcut="Shift + 2"
+    >
+      ${t("Label")}
+    </button>
+    <button
+      id="addMarker"
+      data-tip="${sentences(t("Click on map to place a marker"), t("Hold Shift to add multiple"))}"
+      data-shortcut="Shift + 3"
+    >
+      ${t("Marker")}
+    </button>
+    <input type="hidden" id="addedMarkerType" name="addedMarkerType" value="" />
+    <button
+      id="addRiver"
+      data-tip="${sentences(t("Click on map to place a river"), t("Hold Shift to add multiple"))}"
+      data-shortcut="Shift + 4"
+    >
+      ${t("River")}
+    </button>
+    <button id="addRoute" data-tip="${t("Open route creation dialog")}" data-shortcut="Shift + 5">${t("Route")}</button>
+  </div>
+  </details>
+  <details><summary class="separator">Inspect</summary>
+  <div class="grid">
+    <button id="recordPerformanceButton" data-tip="Record frame intervals for a pan and zoom session">Record performance</button>
+    <button id="archiveDiagnosticsButton" data-tip="Review planned files and the latest export">Export diagnostics</button>
+    <button id="overviewCellsButton" data-tip="${t("Cell Details")}" data-shortcut="Shift + E">
+      ${t("Cells")}
+    </button>
+    <button
+      id="overviewChartsButton"
+      data-tip="${t("Data Charts")}"
+      data-shortcut="Shift + A"
+    >
+      ${t("Charts")}
+    </button>
+    <button id="openMinimapButton" data-tip="${t("Click to open minimap overview. Click minimap to center view")}">
+      ${t("Minimap")}
+    </button>
+  </div>
+  </details>
+  <details><summary class="separator">${t("Create")}</summary>
+  <div class="grid">
+    <button id="openSubmapTool" data-tip="${t("Click to generate a submap from the current viewport")}">${t("Submap")}</button>
+    <button id="openTransformTool" data-tip="${t("Click to transform the map")}">${t("Transform")}</button>
+    <button id="openWrapTool" data-tip="${t("Adjust cell shapes with a brush")}">${t("Wrap")}</button>
+  </div>
+  </details>
+  <details id="toolsExport"><summary class="separator">${t("Export")}</summary>
+  <div class="grid">
+    <button id="exportButton" data-tip="Export map images or data">Map export</button>
+    <button id="archiveProfileButton" data-tip="Choose reference files for an Archive folder or ZIP">Obsidian export</button>
+    <button id="legacyNotesButton" data-tip="Download the original map notes preserved during migration">Notes backup</button>
+  </div>
+  </details>
+`;
+
+ensureEl("toolsContent").innerHTML = TEMPLATE;
+
+ensureEl("toolsContent").addEventListener("click", event => {
+  if (options.app.mode) return toast(t("Exit customization mode first"), "error");
+  if (!(event instanceof MouseEvent) || !(event.target instanceof HTMLElement)) return;
+  if (event.target.tagName !== "BUTTON") return;
+  if (event.target.id === "toolsExpandAll" || event.target.id === "toolsCollapseAll") {
+    for (const group of ensureEl("toolsContent").querySelectorAll("details"))
+      group.open = event.target.id === "toolsExpandAll";
+    return;
+  }
+  const command = MAP_COMMANDS.find(command => command.id === (event.target as HTMLElement).id);
+  if (command) void command.run(event);
+});

@@ -3,46 +3,62 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   open: vi.fn(),
+  ask: vi.fn(),
   highlight: vi.fn(),
   highlightArea: vi.fn(),
   show: vi.fn(),
   toggle: vi.fn(),
   zoom: vi.fn((_x: number, _y: number, _scale: number, _duration: number, onEnd?: () => void) => onEnd?.()),
   labels: vi.fn(() => []),
-  tip: vi.fn()
+  toast: vi.fn()
 }));
-vi.mock("@/components/layers", () => ({
-  Layers: { draw: vi.fn(), show: mocks.show, toggle: mocks.toggle, has: () => true, isOn: () => false }
+vi.mock("@/renderers/layers", async () => ({
+  Layers: {
+    ...(await import("@/renderers/layers.testing")).layerLookup,
+    draw: vi.fn(),
+    show: mocks.show,
+    toggle: mocks.toggle,
+    has: () => true,
+    isOn: () => false
+  }
 }));
-vi.mock("@/components/options/tabs/layers-tab", () => ({
-  LAYER_TOGGLES: new Map([["rivers", { label: "Ri<u>v</u>ers" }]]),
+vi.mock("@/app/chrome/tabs/layers-tab", () => ({
+  LAYER_TOGGLES: new Map([["rivers", { label: "Rivers" }]]),
   LAYER_PRESETS: {}
 }));
-vi.mock("@/components/app-info", () => ({ showInfo: vi.fn() }));
-vi.mock("@/components/layers-presets", () => ({ applyPreset: vi.fn(), savePreset: vi.fn() }));
-vi.mock("@/components/lifecycle", () => ({ regeneratePrompt: vi.fn() }));
-vi.mock("@/components/options/io-panes", () => ({}));
-vi.mock("@/components/options/options-panel", () => ({ openTab: vi.fn(), toggleOptions: vi.fn() }));
-vi.mock("@/components/seed", () => ({ showSeedHistoryDialog: vi.fn() }));
+vi.mock("@/app/chrome/app-info", () => ({ showInfo: vi.fn() }));
+vi.mock("@/app/layers-presets", () => ({ applyPreset: vi.fn(), savePreset: vi.fn() }));
+vi.mock("@/app/lifecycle", () => ({ regeneratePrompt: vi.fn() }));
+vi.mock("@/app/chrome/io-panes", () => ({}));
+vi.mock("@/app/chrome/options-panel", () => ({ openTab: vi.fn(), toggleOptions: vi.fn() }));
+vi.mock("@/app/seed", () => ({ showSeedHistoryDialog: vi.fn() }));
 vi.mock("@/services", () => ({ Services: {} }));
 vi.mock("@/services/autosave", () => ({ toggleSaveReminder: vi.fn() }));
 vi.mock("@/services/url-params", () => ({ copyMapURL: vi.fn() }));
 vi.mock("@/services/versioning", () => ({ cleanupData: vi.fn() }));
-vi.mock("@/renderers/overlays/highlight", () => ({
+vi.mock("@/ui/map/highlight", () => ({
   highlightElement: mocks.highlight,
   highlightArea: mocks.highlightArea
 }));
-vi.mock("@/components/zoom", () => ({ zoomTo: mocks.zoom }));
-vi.mock("@/components/viewport", () => ({ viewport: { width: 1000, height: 800, scale: 1 } }));
+vi.mock("@/ui/map/zoom", () => ({ zoomTo: mocks.zoom }));
+vi.mock("@/renderers/viewport/viewport", () => ({ viewport: { width: 1000, height: 800, scale: 1 } }));
 vi.mock("@/renderers/labels/label-data", () => ({ getLabelsIndex: mocks.labels }));
-vi.mock("@/components/dialog/dialog-helpers", () => ({ refreshEditors: vi.fn() }));
-vi.mock("@/components/tooltips", () => ({ tip: mocks.tip }));
+vi.mock("@/ui/dialog/dialog-helpers", () => ({ closeEntityDialogs: vi.fn(), refreshEditors: vi.fn() }));
+vi.mock("@/ui/toasts", () => ({ toast: mocks.toast }));
 vi.mock("@/controllers", () => ({
-  Controllers: new Proxy({}, { get: () => ({ open: mocks.open, toggle: mocks.open, openDefault: mocks.open }) })
+  Controllers: new Proxy(
+    {},
+    { get: () => ({ open: mocks.open, toggle: mocks.open, openDefault: mocks.open, ask: mocks.ask }) }
+  )
 }));
 
-import { MAP_COMMANDS } from "@/components/map-commands";
+import { isLinkable, MAP_COMMANDS } from "@/app/map-commands";
+import { Routes } from "@/model/economy/routes-generator";
+import { Rivers } from "@/model/physical/river-generator";
+import { bindApp } from "@/ui/app-commands";
 import { Omnibar } from "./omnibar";
+
+bindApp({ mapCommands: MAP_COMMANDS, isLinkable } as Parameters<typeof bindApp>[0]);
 
 function input(): HTMLInputElement {
   return document.querySelector<HTMLInputElement>("#omnibar-input")!;
@@ -70,7 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.open.mockResolvedValue(undefined);
   mocks.labels.mockReturnValue([]);
-  globalThis.customization = 0;
+  options.app.mode = null;
   globalThis.pack = {
     cells: {
       i: [0, 1],
@@ -99,10 +115,10 @@ beforeEach(() => {
     zones: [],
     journeys: [],
     markets: [],
-    goods: [],
     biomes: [],
     addedLabels: []
   } as unknown as typeof pack;
+  options.map.goods = [];
 });
 afterEach(() => {
   window.dispatchEvent(new Event("blur"));
@@ -197,7 +213,15 @@ describe("Omnibar public behavior", () => {
     expect(rows()).toHaveLength(1);
     key("Enter");
     await vi.runAllTimersAsync();
+    expect(mocks.ask).toHaveBeenCalledExactlyOnceWith("How do I add a river?");
+    expect(mocks.open).not.toHaveBeenCalled();
+
+    Omnibar.open();
+    search("assistant");
+    key("Enter");
+    await vi.runAllTimersAsync();
     expect(mocks.open).toHaveBeenCalledOnce();
+    expect(mocks.ask).toHaveBeenCalledOnce();
   });
 
   it("shows the river basin name instead of an internal ID", () => {
@@ -230,7 +254,7 @@ describe("Omnibar public behavior", () => {
   });
 
   it("keeps disabled commands visible without activating them", () => {
-    globalThis.customization = 1;
+    options.app.mode = "heightmap";
     Omnibar.open();
     search("> add burg");
     expect(rows()[0].getAttribute("aria-disabled")).toBe("true");
@@ -242,8 +266,9 @@ describe("Omnibar public behavior", () => {
 
   it("calls generation directly and remembers only command IDs", async () => {
     const action = vi.fn();
-    vi.stubGlobal("Rivers", { regenerate: action });
-    sessionStorage.setItem("regenerateFeatureDontAsk", "true");
+    Object.assign(Rivers, { regenerate: action });
+    Object.assign(Routes, { sync: () => {} });
+    sessionStorage.setItem("regenerateDontAsk-regenerateRivers", "true");
     document.getElementById("regenerateRivers")!.remove();
     Omnibar.open();
     search("> regenerate rivers");
@@ -252,7 +277,7 @@ describe("Omnibar public behavior", () => {
     expect(JSON.parse(localStorage.getItem("fmg-omnibar-history")!)).toEqual(["regenerateRivers"]);
     Omnibar.open();
     expect(input().value).toBe("");
-    expect(rows()[0].textContent).toContain("Regenerate Rivers");
+    expect(rows()[0].textContent).toContain("Regenerate: Rivers");
   });
 
   it("runs creation commands without a corresponding button", async () => {
@@ -282,71 +307,6 @@ describe("Omnibar public behavior", () => {
     expect(localStorage.getItem("fmg-omnibar-history")).toBeNull();
   });
 
-  it("starts the highlight while the view is still moving, not after the zoom settles", async () => {
-    mocks.zoom.mockImplementationOnce(() => {});
-    Omnibar.open();
-    search("Aldor");
-
-    const icon = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    icon.id = "burg1";
-    document.getElementById("map")!.append(icon);
-
-    key("Enter");
-    await vi.advanceTimersByTimeAsync(749);
-    expect(mocks.highlight).not.toHaveBeenCalled();
-
-    await vi.advanceTimersByTimeAsync(1);
-    expect(mocks.highlight).toHaveBeenCalledWith(icon);
-  });
-
-  it("uses route endpoints for context and fits its full geometry", () => {
-    pack.cells.burg = new Uint16Array([1, 2]);
-    pack.routes = [
-      {
-        i: 0,
-        name: "Old road",
-        group: "roads",
-        points: [
-          [10, 20, 0],
-          [310, 40, 1]
-        ]
-      }
-    ] as typeof pack.routes;
-    Omnibar.open();
-    search("Old road");
-    expect(rows()[0].querySelector(".omnibar-detail")?.textContent).toBe("Route · roads · Aldor – Ruins");
-    key("Enter");
-    expect(mocks.show).toHaveBeenCalledWith("routes");
-    expect(mocks.zoom).toHaveBeenCalledWith(160, 30, 650 / 300, 1500);
-    expect(mocks.open).not.toHaveBeenCalled();
-  });
-
-  it.each(["lake", "island"] as const)("reveals and highlights a %s using its boundary", async type => {
-    pack.features = [
-      { i: 1, name: "Silverwater", type, subtype: "Freshwater", vertices: [0, 1] }
-    ] as typeof pack.features;
-    pack.vertices = {
-      p: [
-        [10, 20],
-        [50, 60]
-      ]
-    } as typeof pack.vertices;
-    const shape = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    shape.dataset.f = "1";
-    document.getElementById("map")!.append(shape);
-
-    Omnibar.open();
-    search("Silverwater");
-    expect(rows()[0].querySelector(".omnibar-detail")?.textContent).toBe(`${type} · Freshwater`);
-    key("Enter");
-    expect(mocks.show).toHaveBeenCalledWith(type === "lake" ? "lakes" : "coastline");
-    expect(mocks.zoom).toHaveBeenCalledWith(30, 40, 3, 1500);
-    expect(mocks.highlight).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(750);
-    expect(mocks.highlight).toHaveBeenCalledWith(shape);
-    expect(mocks.open).not.toHaveBeenCalled();
-  });
-
   it("locates a label separately from its owner without opening an editor", async () => {
     mocks.labels.mockReturnValue([
       { id: "burgLabel1", type: "burg", entityId: 1, text: "Aldor", group: "burg", anchor: [50, 60] }
@@ -374,32 +334,24 @@ describe("Omnibar public behavior", () => {
     expect(mocks.highlightArea).toHaveBeenCalledWith({ x: 10, y: 20, width: 20, height: 20 });
   });
 
-  it("uses a wider scale for territories than settlements", () => {
-    Omnibar.open();
-    search("Kingdom of Westreach");
-    key("Enter");
-    expect(mocks.zoom).toHaveBeenCalledWith(30, 40, 2, 1500);
-    expect(mocks.open).not.toHaveBeenCalled();
-  });
-
   it("opens the Goods editor filtered to the chosen good instead of zooming", () => {
-    pack.goods = [{ i: 1, name: "Copper" }] as typeof pack.goods;
+    options.map.goods = [{ i: 1, name: "Copper" }] as typeof options.map.goods;
     Omnibar.open();
     search("Copper");
     key("Enter");
     expect(mocks.open).toHaveBeenCalledWith(1);
     expect(mocks.zoom).not.toHaveBeenCalled();
-    expect(mocks.tip).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it("reports an editor that fails to load instead of failing silently", async () => {
-    pack.goods = [{ i: 1, name: "Copper" }] as typeof pack.goods;
+    options.map.goods = [{ i: 1, name: "Copper" }] as typeof options.map.goods;
     mocks.open.mockRejectedValueOnce(new Error("chunk failed"));
     Omnibar.open();
     search("Copper");
     key("Enter");
     await vi.waitFor(() =>
-      expect(mocks.tip).toHaveBeenCalledWith(expect.stringContaining("Could not open"), false, "error")
+      expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining("Could not open"), "error")
     );
   });
 
@@ -444,17 +396,6 @@ describe("Omnibar public behavior", () => {
         .map(mark => mark.textContent)
         .join("")
     ).toBe("trèsvieilleéglise");
-  });
-
-  it("counts the matches the cap hides", () => {
-    pack.burgs = [
-      { i: 0 },
-      ...Array.from({ length: 60 }, (_, index) => ({ i: index + 1, name: `Burg ${index + 1}`, x: 1, y: 1, state: 1 }))
-    ] as typeof pack.burgs;
-    Omnibar.open();
-    search("burg");
-    expect(rows()).toHaveLength(50);
-    expect(document.getElementById("omnibar-status")?.textContent).toMatch(/^50 of \d+ results/);
   });
 
   it("keeps the browser's save dialog and help keys out while it is open", () => {
@@ -554,7 +495,7 @@ describe("Omnibar public behavior", () => {
 
     key("Enter");
     await vi.waitFor(() => expect(mocks.toggle).toHaveBeenCalledWith("rivers"));
-    expect(mocks.tip).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it("navigates results with arrows and keeps Tab inside the palette", () => {

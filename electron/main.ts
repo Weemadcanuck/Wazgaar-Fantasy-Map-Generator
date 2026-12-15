@@ -5,16 +5,15 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { MenuItemConstructorOptions } from "electron";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, screen, shell } from "electron";
-import { DESKTOP_QUIT_CHANNEL, SAVE_PROJECT_CHANNEL } from "../src/types/desktop-ipc";
-import { ARCHIVAL_APP_HOST, ARCHIVAL_USER_DATA_DIRECTORY, RENDERER_CACHE_CONTROL } from "./app-identity";
+import { DESKTOP_QUIT_CHANNEL, EDITION_NAME, SAVE_PROJECT_CHANNEL } from "../src/types/desktop-ipc";
 import { registerArchiveExportHandlers } from "./archive-export-ipc";
 import { saveProjectCopy } from "./project-writer";
 
-// Avoid focus-dependent fullscreen artifacts on Windows while retaining GPU rendering.
 if (process.platform === "win32") app.commandLine.appendSwitch("disable-direct-composition");
 
 const SCHEME = "app";
-const HOST = ARCHIVAL_APP_HOST;
+// Keep the installed Obsidian origin and profile so upgrades retain local maps.
+const HOST = "azgaar-archival-fork";
 const APP_URL = `${SCHEME}://${HOST}/index.html`;
 const RENDERER_DIR = path.join(__dirname, "renderer");
 const ICON_PATH = path.join(__dirname, "icon.png");
@@ -22,11 +21,10 @@ const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const WIKI_URL = "https://github.com/Azgaar/Fantasy-Map-Generator/wiki";
 const DISCORD_URL = "https://discord.gg/X7E84HU";
 
-// Never share Chromium caches, IndexedDB, or local storage with the upstream desktop application.
-app.setPath("userData", path.join(app.getPath("appData"), ARCHIVAL_USER_DATA_DIRECTORY));
+app.setPath("userData", path.join(app.getPath("appData"), HOST));
 
 app.setAboutPanelOptions({
-  applicationName: "Azgaar Obsidian Fork",
+  applicationName: EDITION_NAME,
   applicationVersion: app.getVersion(),
   iconPath: ICON_PATH,
   copyright: "MIT License. Azgaar and Team, 2017-2026"
@@ -89,8 +87,8 @@ protocol.registerSchemesAsPrivileged([
 /**
  * A .map file is shared like a document, and the app builds markup out of what is inside it, so the one
  * directive that matters is `script-src`: no external origin may supply code. The rest stays permissive,
- * because maps embed data/blob images and fonts and the AI providers are fetched over https. `unsafe-eval`
- * is required by the goods distribution formulas, which compile to `new Function`
+ * because maps embed data/blob images and fonts and AI providers use https or local http (localhost or LAN).
+ * `unsafe-eval` is required by the goods distribution formulas, which compile to `new Function`
  */
 const CSP = [
   "default-src 'self' data: blob:",
@@ -99,7 +97,7 @@ const CSP = [
   "font-src 'self' data: https:",
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob:",
-  "connect-src 'self' data: blob: https: wss:",
+  "connect-src 'self' data: blob: http: https: wss:",
   "frame-src 'self' https:"
 ].join("; ");
 
@@ -122,7 +120,7 @@ function serveRenderer(): void {
       const response = await net.fetch(pathToFileURL(filePath).toString());
       const headers = new Headers(response.headers);
       headers.set("Content-Security-Policy", CSP);
-      headers.set("Cache-Control", RENDERER_CACHE_CONTROL);
+      headers.set("Cache-Control", "no-store");
       return new Response(response.body, { status: response.status, headers });
     } catch {
       // net.fetch rejects on a missing file, and the rejection would reach the page as an opaque network error
@@ -214,7 +212,7 @@ function buildMenu(): void {
 }
 
 let quitting = false; // set on Cmd+Q, where closing the window alone would leave the app running
-let skipConfirmation = false; // set once the user has confirmed
+let skipConfirmation = false; // set once the user has confirmed, and by the updater to install on restart
 
 app.on("before-quit", () => {
   quitting = true;
@@ -243,8 +241,8 @@ function confirmOnClose(window: BrowserWindow): void {
         defaultId: 1,
         cancelId: 1,
         title: "Quit",
-        message: "Quit Azgaar Obsidian Fork?",
-        detail: "Autosave runs only at its configured interval. Save the map to a file before quitting to be safe"
+        message: `Quit ${EDITION_NAME}?`,
+        detail: "Changes since your last save may be lost. Choose Cancel to return to your project and save it."
       })
       .then(({ response }) => {
         confirming = false;
@@ -254,7 +252,7 @@ function confirmOnClose(window: BrowserWindow): void {
         }
         skipConfirmation = true;
         if (quitting) app.quit();
-        else window.destroy();
+        else window.close();
       });
   });
 
@@ -262,32 +260,6 @@ function confirmOnClose(window: BrowserWindow): void {
   window.on("closed", () => {
     skipConfirmation = false;
   });
-}
-
-function registerDesktopHandlers(): void {
-  ipcMain.handle(SAVE_PROJECT_CHANNEL, async (event, filename: string, bytes: Uint8Array) => {
-    const window = BrowserWindow.fromWebContents(event.sender);
-    if (
-      !window ||
-      event.senderFrame !== event.sender.mainFrame ||
-      !(bytes instanceof Uint8Array) ||
-      typeof filename !== "string"
-    )
-      throw new Error("Invalid save request");
-    const extension = path.extname(filename).slice(1);
-    if (!["wmap", "map"].includes(extension)) throw new Error("Invalid save extension");
-    const selection = await dialog.showSaveDialog(window, {
-      title: "Save a new copy",
-      defaultPath: path.join(app.getPath("downloads"), filename.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")),
-      filters: [{ name: extension === "wmap" ? "Archival project" : "Map", extensions: [extension] }]
-    });
-    if (selection.canceled || !selection.filePath) return null;
-    if (path.extname(selection.filePath).toLowerCase() !== `.${extension}`)
-      throw new Error(`Save this file with the .${extension} extension`);
-    return saveProjectCopy(selection.filePath, bytes);
-  });
-
-  ipcMain.on(DESKTOP_QUIT_CHANNEL, event => BrowserWindow.fromWebContents(event.sender)?.close());
 }
 
 function createWindow(): void {
@@ -333,10 +305,34 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     // a dev run borrows the Electron bundle, so its dock icon has to be replaced by hand
     if (!app.isPackaged) app.dock?.setIcon(nativeImage.createFromPath(ICON_PATH));
+    registerArchiveExportHandlers();
+    ipcMain.on(DESKTOP_QUIT_CHANNEL, event => {
+      if (event.senderFrame !== event.sender.mainFrame || !BrowserWindow.fromWebContents(event.sender)) return;
+      app.quit(); // Use the same confirmation as the window and native menu.
+    });
+    ipcMain.handle(SAVE_PROJECT_CHANNEL, async (event, filename: string, bytes: Uint8Array) => {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      if (
+        !window ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !(bytes instanceof Uint8Array) ||
+        typeof filename !== "string"
+      )
+        throw new Error("Invalid save request");
+      const extension = path.extname(filename).slice(1);
+      if (!["wmap", "map"].includes(extension)) throw new Error("Invalid save extension");
+      const selection = await dialog.showSaveDialog(window, {
+        title: "Save a new copy",
+        defaultPath: path.join(app.getPath("downloads"), filename.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")),
+        filters: [{ name: extension === "wmap" ? "Archival project" : "Map", extensions: [extension] }]
+      });
+      if (selection.canceled || !selection.filePath) return null;
+      if (path.extname(selection.filePath).toLowerCase() !== `.${extension}`)
+        throw new Error(`Save this file with the .${extension} extension`);
+      return saveProjectCopy(selection.filePath, bytes);
+    });
     serveRenderer();
     buildMenu();
-    registerDesktopHandlers();
-    registerArchiveExportHandlers();
     createWindow();
     app.on("activate", () => BrowserWindow.getAllWindows().length === 0 && createWindow());
   });

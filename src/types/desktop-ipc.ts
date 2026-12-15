@@ -1,3 +1,5 @@
+export const EDITION_NAME = "Azgaar Obsidian Fork";
+
 export const DESKTOP_QUIT_CHANNEL = "desktop:request-quit";
 
 export const SAVE_PROJECT_CHANNEL = "desktop:save-project-copy";

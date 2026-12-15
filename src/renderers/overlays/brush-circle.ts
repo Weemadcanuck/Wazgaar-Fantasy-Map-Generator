@@ -1,6 +1,8 @@
 // The brush radius circle, drawn on #debug while a brush tool is active
 
-import { rn } from "@/utils";
+import { Layers } from "@/renderers/layers";
+import { findEl } from "@/utils/node-utils";
+import { rn } from "@/utils/number-utils";
 
 const DASHES = 16; // dashes and gaps around the circle, whatever its radius
 
@@ -12,8 +14,7 @@ const DASHES = 16; // dashes and gaps around the circle, whatever its radius
  */
 export function moveCircle(x: number, y: number, r = 20): void {
   const circle =
-    document.getElementById("brushCircle") ??
-    document.getElementById("debug")?.insertAdjacentElement("afterbegin", createCircle());
+    findEl("brushCircle") ?? Layers.get("debug").find()?.insertAdjacentElement("afterbegin", createCircle());
   if (!circle) return;
 
   circle.setAttribute("cx", String(x));
@@ -27,11 +28,14 @@ export function moveCircle(x: number, y: number, r = 20): void {
 function createCircle(): SVGCircleElement {
   const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
   circle.id = "brushCircle";
+  circle.setAttribute("fill", "none");
+  circle.setAttribute("stroke", "#373737");
+  circle.setAttribute("stroke-width", "1.5");
   circle.setAttribute("vector-effect", "non-scaling-stroke");
   return circle;
 }
 
 /** Remove the brush radius circle */
 export function removeCircle(): void {
-  document.getElementById("brushCircle")?.remove();
+  findEl("brushCircle")?.remove();
 }
